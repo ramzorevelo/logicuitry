@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { boardFileName } from '../../io/boardFile';
+import { boardFileName, breadboardFileName, machineFileName } from '../../io/boardFile';
 import { exportFileName } from '../../io/exportName';
 import { saveBlob } from '../../io/fsAccess';
 import { serializeDocument } from '../../io/library';
@@ -10,6 +10,10 @@ import { boardAsSaved } from '../document/embeddedChips';
 import { getPrefs } from '../prefs';
 import { useModalKeys } from '../modalKeys';
 import { useCircuitStore } from '../workbench-circuit/circuitStore';
+import { docToWrite } from '../workbench-breadboard/breadboardDocument';
+import { useBreadboardStore } from '../workbench-breadboard/breadboardStore';
+import { activeTab, useStatesStore } from '../workbench-states/statesStore';
+import { machineDiagramPicture, machineTablePicture, machineTableText } from './machinePicture';
 import {
   copyCanvasImage,
   copyTable,
@@ -19,6 +23,8 @@ import {
 } from './exportActions';
 import {
   EXPORT_VIEWS,
+  isMachineView,
+  MACHINE_VIEWS,
   schematicUnavailable,
   selectionSubset,
   VIEW_LABEL,
@@ -54,7 +60,28 @@ interface Options {
  * bytes a ZIP carries. Pruned the way Save prunes, but without writing the
  * pruned board back, so exporting never marks the board edited.
  */
-function openDocument(): { base: string; fileName: string; text: () => string } {
+function openDocument(machineFamily: boolean): {
+  base: string;
+  fileName: string;
+  text: () => string;
+} {
+  const machine = machineFamily ? activeTab(useStatesStore.getState())?.machine : undefined;
+  if (machine) {
+    return {
+      base: machine.name || machine.id,
+      fileName: machineFileName(machine),
+      text: () => serializeDocument(machine),
+    };
+  }
+  const bb = useBreadboardStore.getState();
+  const bbDoc = bb.front ? docToWrite(bb) : null;
+  if (bbDoc) {
+    return {
+      base: bbDoc.name,
+      fileName: breadboardFileName(bbDoc),
+      text: () => serializeDocument(bbDoc),
+    };
+  }
   const st = useCircuitStore.getState();
   const tab = st.tabs.find((t) => t.id === st.activeTabId);
   const def = tab?.kind === 'def' ? st.chipLib.get(tab.defId) : undefined;
@@ -73,17 +100,35 @@ function openDocument(): { base: string; fileName: string; text: () => string } 
   };
 }
 
+const activeMachine = () => activeTab(useStatesStore.getState())?.machine ?? null;
+
+/** Text for Copy as table and the ZIP's CSV, from whichever table the view shows. */
+function tableTextOf(view: ExportView): { tsv: string; csv: string; html: string } | null {
+  if (view === 'stateTable') {
+    const m = activeMachine();
+    return m ? machineTableText(m) : null;
+  }
+  return view === 'table' ? (panelSource('table')?.text?.() ?? null) : null;
+}
+
 function unavailableReason(view: ExportView, selectionOnly: boolean): string | null {
+  if (isMachineView(view)) return activeMachine() ? null : 'Open a machine';
   const st = useCircuitStore.getState();
   if (view === 'schematic')
     return schematicUnavailable(st.activeCircuit(), st.selection, selectionOnly);
   const available = panelSource(view)?.available?.() ?? false;
+  if (view === 'breadboard') return available ? null : 'Open the breadboard tab';
   if (view === 'waveforms') return available ? null : 'Power the board to record a run';
   return available ? null : 'Open Analyze on an output';
 }
 
 function pictureOf(view: ExportView, opts: Options, paper: Paper): ExportPicture | null {
   const theme = readExportTheme(paper);
+  if (isMachineView(view)) {
+    const m = activeMachine();
+    if (!m) return null;
+    return view === 'diagram' ? machineDiagramPicture(theme, m) : machineTablePicture(theme, m);
+  }
   if (view !== 'schematic') return panelSource(view)?.picture(theme) ?? null;
   const st = useCircuitStore.getState();
   const tab = st.tabs.find((t) => t.id === st.activeTabId);
@@ -116,6 +161,8 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
   const compact = useCompact();
   const hasSelection = useCircuitStore.getState().selection.size > 0;
   const [view, setView] = useState<ExportView>(initialView);
+  const machineFamily = isMachineView(initialView);
+  const family = machineFamily ? MACHINE_VIEWS : EXPORT_VIEWS;
   const [opts, setOpts] = useState<Options>({
     paper: 'light',
     grid: false,
@@ -141,14 +188,19 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
 
   const reasons = useMemo(
     () =>
-      Object.fromEntries(EXPORT_VIEWS.map((v) => [v, unavailableReason(v, false)])) as Record<
+      Object.fromEntries(family.map((v) => [v, unavailableReason(v, false)])) as Record<
         ExportView,
         string | null
       >,
-    [],
+    [family],
   );
   const viewReason =
     view === 'schematic' ? unavailableReason(view, opts.selectionOnly) : reasons[view];
+  // No breadboard open means nothing to offer, not a greyed tab with a reason.
+  const tabViews = useMemo(
+    () => family.filter((v) => v !== 'breadboard' || useBreadboardStore.getState().doc !== null),
+    [family],
+  );
 
   // Taken from the board as it is now and kept: a running sim never repaints it.
   const raster: Raster | null = useMemo(() => {
@@ -166,7 +218,7 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
     } else box.replaceChildren();
   }, [raster]);
 
-  const doc = useMemo(openDocument, []);
+  const doc = useMemo(() => openDocument(machineFamily), [machineFamily]);
   const fileName = (v: ExportView, ext: string) => exportFileName(doc.base, VIEW_SLUG[v], ext);
   const say = (text: string, error = false) => setStatus({ text, error });
   const fail = (e: unknown) => say(e instanceof Error ? e.message : String(e), true);
@@ -201,7 +253,7 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
     printCanvas(raster.canvas, fileName(view, 'png')).catch(fail);
   };
 
-  const tableText = view === 'table' ? (panelSource('table')?.text?.() ?? null) : null;
+  const tableText = tableTextOf(view);
   const copyAsTable = () => {
     if (!tableText) return;
     copyTable(tableText.html, tableText.tsv).then(
@@ -216,7 +268,7 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
       const build = async (): Promise<Blob> => {
         const encoder = new TextEncoder();
         const entries: ZipEntry[] = [];
-        for (const v of EXPORT_VIEWS) {
+        for (const v of family) {
           if (reasons[v]) continue;
           const picture = pictureOf(v, { ...opts, selectionOnly: false }, opts.paper);
           const r = picture ? rasterize(picture, opts.scale) : null;
@@ -224,9 +276,10 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
           const png = await canvasToPng(r.canvas);
           entries.push({ name: fileName(v, 'png'), data: new Uint8Array(await png.arrayBuffer()) });
         }
-        const csv = panelSource('table')?.text?.()?.csv;
-        if (csv && !reasons.table)
-          entries.push({ name: 'truth-table.csv', data: encoder.encode(csv) });
+        const tableView = machineFamily ? 'stateTable' : 'table';
+        const csv = tableTextOf(tableView)?.csv;
+        if (csv && !reasons[tableView])
+          entries.push({ name: `${VIEW_SLUG[tableView]}.csv`, data: encoder.encode(csv) });
         entries.push({ name: doc.fileName, data: encoder.encode(doc.text()) });
         return new Blob([buildZip(entries, new Date())], { type: ZIP.mime });
       };
@@ -256,7 +309,7 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
         <div className="export-dialog__head">
           <h3 id="export-title">Export image</h3>
           <div className="export-seg" role="tablist" aria-label="What to export">
-            {EXPORT_VIEWS.map((v) => (
+            {tabViews.map((v) => (
               <button
                 key={v}
                 type="button"
@@ -342,6 +395,11 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
                 </fieldset>
               </>
             )}
+            {view === 'breadboard' && (
+              <p className="export-note">
+                The boards, parts and jumpers, with jumper values and lit LEDs while powered.
+              </p>
+            )}
             {view === 'waveforms' && (
               <p className="export-note">
                 The whole recorded run, with the signals, order and markers the Waveforms panel
@@ -350,6 +408,18 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
             )}
             {view === 'kmap' && (
               <p className="export-note">The output, groups and reveal stage open in Analyze.</p>
+            )}
+            {view === 'diagram' && (
+              <p className="export-note">
+                The whole diagram with state codes, without the selection or the step highlight.
+              </p>
+            )}
+            {view === 'stateTable' && (
+              <p className="export-note">
+                The compact next-state table{' '}
+                {activeMachine()?.type === 'moore' ? 'and the output table' : 'with outputs'}. Copy
+                as table pastes rows and columns you can edit.
+              </p>
             )}
             {view === 'table' && (
               <p className="export-note">
@@ -407,7 +477,7 @@ function ExportDialogBody({ onClose }: { onClose: () => void }) {
           <button type="button" className="tool-btn" disabled={busy} onClick={() => void saveZip()}>
             Save all as ZIP...
           </button>
-          {view === 'table' && (
+          {(view === 'table' || view === 'stateTable') && (
             <button type="button" className="tool-btn" disabled={!tableText} onClick={copyAsTable}>
               Copy as table
             </button>

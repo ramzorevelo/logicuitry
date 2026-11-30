@@ -11,9 +11,30 @@
         "name": { "type": "string" },
         "parent": { "type": "string" },
         "color": { "$ref": "#/$defs/paletteSlot" },
-        "tab": { "type": "boolean" }
+        "tab": { "type": "boolean" },
+        "fsm": { "$ref": "#/$defs/fsmLink" }
       },
       "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "fsmLink": {
+      "type": "object",
+      "properties": {
+        "machineId": { "type": "string", "minLength": 1 },
+        "machineName": { "type": "string" },
+        "hash": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "object",
+          "properties": {
+            "build": { "enum": ["gates", "dip"] },
+            "logic": { "enum": ["sop", "nand", "nor"] },
+            "clock": { "enum": ["source", "button"] }
+          },
+          "required": ["build", "logic", "clock"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["machineId", "machineName", "hash", "options"],
       "additionalProperties": false
     },
     "point": {

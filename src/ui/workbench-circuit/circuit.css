@@ -312,6 +312,27 @@
   min-width: 4ch;
   /* Long enough for a real name. 12ch cut off "OR of inverses" at 14. */
   width: 26ch;
+  /* The script clamps the position; this keeps a narrow board from being outgrown. */
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* A powered rename's refusal, where the field would open: a callout, not a field,
+   so it never reads as the label's new name. It holds focus to catch typed keys. */
+.circuit-rename-refusal {
+  position: absolute;
+  z-index: 10;
+  font: var(--text-secondary) / 1.2 var(--font-ui);
+  padding: 4px 8px;
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  color: var(--ink);
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  outline: none;
 }
 
 /* Plain caption beside the pressed Bubble push button, not a chip of its own:
@@ -2074,10 +2095,31 @@
   display: none;
 }
 
+/* Its own row under the buttons: a paused flip says "gate steps pending" here, where the
+   toolbar's copy had scrolled out of sight. */
+.circuit-quick__status,
+.circuit-quick-status {
+  font: var(--text-secondary) var(--font-mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.circuit-quick__status {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 0 var(--space-unit);
+}
+
+/* Shown only beside a rotated phone's column, below. */
+.circuit-quick-status {
+  display: none;
+}
+
 /* An open parts drawer replaces the quick panel rather than merely covering
    it: the two are the same size within a few pixels, and a sliver of buttons
    poking out from under the drawer reads as a rendering fault. */
-.app-shell--compact .circuit-body:has(.palette-group:not([hidden])) .circuit-quick {
+.app-shell--compact .circuit-body:has(.palette-group:not([hidden])) .circuit-quick,
+.app-shell--compact .circuit-body:has(.palette-group:not([hidden])) .circuit-quick-status {
   visibility: hidden;
 }
 
@@ -2095,6 +2137,26 @@
   flex-wrap: nowrap;
   max-height: calc(100% - var(--space-unit) * 2);
   overflow-y: auto;
+}
+
+/* A 44px column has no room for the readout, and its scroll box would clip anything hung off
+   it, so the readout is a sibling beside the column, where the selection bar sits unpowered. */
+.app-shell--landscape .circuit-quick__status {
+  display: none;
+}
+
+.app-shell--landscape .circuit-quick-status {
+  display: block;
+  position: absolute;
+  top: var(--space-unit);
+  left: calc(var(--touch-h) + var(--space-unit) * 4 + var(--stroke-min) * 2);
+  z-index: 22;
+  max-width: calc(100% - var(--touch-h) - var(--space-unit) * 6);
+  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  background: var(--surface);
+  border: var(--stroke-min) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
 }
 
 /* The column draws above the action bar, so the bar starts past it: overlapping, Redo sat on
@@ -2116,13 +2178,51 @@
      scrollbars over its own buttons. Overhanging the dock's top edge is the lesser cost. */
   .app-shell--landscape .circuit-quick {
     flex-direction: row;
+    max-width: calc(100% - var(--space-unit) * 2);
     max-height: none;
     overflow: visible;
+  }
+
+  /* A row has room for the readout at its end, wrapping rather than widening past the board. */
+  .app-shell--landscape .circuit-quick__status {
+    display: block;
+    flex: 0 1 auto;
+    align-self: center;
+  }
+
+  .app-shell--landscape .circuit-quick-status {
+    display: none;
   }
 
   /* On a board this short the bar and the row share a band, so the bar starts past the row. */
   .app-shell--landscape .selection-actions {
     left: calc(var(--touch-h) * 4 + var(--space-unit) * 7 + var(--stroke-min) * 2);
+  }
+}
+
+/* Paused, Gate step and Settle join the panel: six buttons make a column of about 226px, and a
+   915 x 308 phone leaves 189px of board, so Undo and Redo scrolled out of reach. A row fits;
+   Material 3 also keeps floating toolbars horizontal and fully visible in compact windows. Powered
+   means no selection bar, so nothing else shares the band. */
+@container board (max-height: 230px) {
+  /* Width stays clamped: on a 634 x 232 phone the row with its status was 571px on a 515px
+     board and the workbench scrolled sideways. The status wraps instead; two lines fit beside
+     a button. */
+  .app-shell--landscape .circuit-quick:has(> .tool-btn:nth-of-type(5)) {
+    flex-direction: row;
+    max-width: calc(100% - var(--space-unit) * 2);
+    max-height: none;
+    overflow: visible;
+  }
+
+  .app-shell--landscape .circuit-quick:has(> .tool-btn:nth-of-type(5)) .circuit-quick__status {
+    display: block;
+    flex: 0 1 auto;
+    align-self: center;
+  }
+
+  .app-shell--landscape .circuit-quick:has(> .tool-btn:nth-of-type(5)) ~ .circuit-quick-status {
+    display: none;
   }
 }
 
@@ -2138,7 +2238,8 @@
 /* Power, Run, Undo and Redo live in the floating quick panel on a phone.
    Leaving them in the scrolling toolbar too would offer the same control
    twice and push everything else further out of reach. */
-.app-shell--compact .circuit-toolbar .tool-btn[data-quick] {
+.app-shell--compact .circuit-toolbar .tool-btn[data-quick],
+.app-shell--compact .circuit-toolbar .sim-status {
   display: none;
 }
 
@@ -2295,7 +2396,8 @@
 /* Blocked-gesture feedback. The toast sits over the canvas rather than in the
    layout, so it cannot reflow the board mid-lecture; it is a singleton by
    construction (one `notice` string), so repeats can never stack. The Tidy
-   wiring busy pill shares the slot, above it, so neither hides the other. */
+   wiring busy pill and, on a phone, the board error share the slot, so none
+   hides another. */
 .circuit-notices {
   position: absolute;
   left: 50%;
@@ -2309,6 +2411,11 @@
   width: max-content;
   max-width: min(90%, 42ch);
   pointer-events: none;
+}
+
+/* A paste or import leaves its parts selected, and its error must not sit under their bar. */
+.circuit-canvas-wrap:has(.selection-actions) .circuit-notices {
+  bottom: calc(var(--touch-h) + var(--space-unit) * 6);
 }
 
 .circuit-notice {

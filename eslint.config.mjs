@@ -1,9 +1,21 @@
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
   ...tseslint.configs.recommended,
   prettier,
+  {
+    // Not the plugin's preset: its React Compiler rules flag 132 existing lines. The 34
+    // existing exhaustive-deps hits stay warnings (several list `rev` on purpose);
+    // lint-edited.mjs blocks a warning only on lines added since HEAD.
+    files: ['src/**/*.ts', 'src/**/*.tsx'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
   {
     files: ['src/core/**/*.ts'],
     rules: {

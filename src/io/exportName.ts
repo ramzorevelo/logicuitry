@@ -1,7 +1,7 @@
 // Export file names come from user-typed board titles, so they must survive
 // Windows (reserved characters and device names) without losing readability.
 
-const DOCUMENT_EXT = /\.(lcirb|lcirc|lcirl|json)$/i;
+const DOCUMENT_EXT = /\.(lcirbb|lcirb|lcirc|lcirl|json)$/i;
 // Letters of any script stay; punctuation, Windows-reserved and control characters do not.
 const UNSAFE_CHARS = /[^\p{L}\p{N}_.-]/gu;
 const DASH_RUN = /-+/g;

@@ -3,6 +3,7 @@
 // Each open layer owns one same-URL history entry; Back pops it and closes that layer.
 
 import { useEffect, useRef } from 'react';
+import { trail } from './report/trail';
 
 export interface HistoryPort {
   pushState(data: unknown, unused: string): void;
@@ -59,6 +60,7 @@ export function createBackStack(history: HistoryPort): BackStack {
   return {
     open(close) {
       layers.push(close);
+      trail('layer open', `depth ${layers.length}`);
       // An entry still owed to a traversal is the one this layer needs: keep it instead.
       if (owed > 0) owed--;
       else if (inFlight) deferredPushes++;
@@ -68,6 +70,7 @@ export function createBackStack(history: HistoryPort): BackStack {
         // Already gone: Back closed it and took its entry along.
         if (i < 0) return;
         layers.splice(i, 1);
+        trail('layer close', `depth ${layers.length}`);
         if (deferredPushes > 0) {
           deferredPushes--;
           return;
@@ -95,6 +98,7 @@ export function createBackStack(history: HistoryPort): BackStack {
         traverse(depth - layers.length);
         return;
       }
+      if (layers.length > depth) trail('back', `depth ${layers.length} to ${depth}`);
       while (layers.length > depth) layers.pop()?.();
     },
     dropStale() {

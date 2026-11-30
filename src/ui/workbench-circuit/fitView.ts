@@ -7,7 +7,7 @@ import {
 } from '../../render/glyphs/symbol';
 import type { Rect, Vec2, Viewport } from '../../render/scene';
 import type { Theme } from '../../render/theme';
-import { groupNameBox, groupRects } from './editorScene';
+import { groupMemberBounds, groupNameBox, groupRects } from './editorScene';
 import { circuitRoutes, componentGeometry } from './routeCache';
 
 /** World rect of everything a circuit draws, or null when it has no parts. */
@@ -57,7 +57,12 @@ function takeGroupFrames(
   const g = theme.gridSchematic;
   const geo = componentGeometry(circuit.components, chipLib, theme);
   const routes = circuitRoutes(circuit, chipLib, theme, g);
-  const rects = groupRects(circuit, (id) => geo.get(id)?.bounds, g, routes);
+  const rects = groupRects(
+    circuit,
+    groupMemberBounds(circuit, (id) => geo.get(id), theme),
+    g,
+    routes,
+  );
   for (const group of circuit.groups) {
     const rect = rects.get(group.id);
     if (!rect) continue;

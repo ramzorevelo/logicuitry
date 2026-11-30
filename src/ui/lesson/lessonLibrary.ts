@@ -1,3 +1,4 @@
+import { logError } from '../report/errorLog';
 import type { Board, Lesson } from '../../core/model/types';
 import { listDocFiles, listFiles, readDoc, type DocFile, type LibraryDir } from '../../io/fsAccess';
 import { readDocumentFile } from '../../io/boardFile';
@@ -27,9 +28,14 @@ export async function loadLibraryLessons(root: LibraryDir): Promise<LibraryLesso
     try {
       const doc = await readDoc(root, 'lessons', name);
       if (doc.format === 'lcir.lesson') lessons.push({ lesson: doc, fileName: name });
-      else console.warn(`lessons/${name} skipped: it is a ${doc.format}, not a lesson`);
+      else {
+        console.warn(`lessons/${name} skipped: it is a ${doc.format}, not a lesson`);
+        // The report gets no file name: it may name a student or a class.
+        logError(`A lessons/ file was skipped: it is a ${doc.format}, not a lesson`);
+      }
     } catch (e) {
       console.warn(`lessons/${name} skipped: ${reason(e)}`);
+      logError(`A lessons/ file was skipped: ${reason(e)}`);
     }
   }
   return lessons;

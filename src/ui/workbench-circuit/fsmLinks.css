@@ -1,0 +1,39 @@
+.fsm-links {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.fsm-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-unit);
+  padding: calc(var(--space-unit) / 2) calc(var(--space-unit) * 1.5);
+  font: var(--text-secondary) var(--font-ui);
+  color: var(--muted);
+}
+
+.fsm-link--attention {
+  color: var(--warn);
+}
+
+.fsm-link__text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.fsm-report {
+  max-width: 36rem;
+}
+
+.fsm-report__body h4 {
+  margin: var(--space-unit) 0 calc(var(--space-unit) / 2);
+}
+
+.fsm-report__list {
+  margin: 0;
+  padding-left: calc(var(--space-unit) * 3);
+  font-family: var(--font-mono);
+}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { placeFlyout } from './flyoutPlacement';
 import {
   MENU_LABELS,
   firstSelectable,
@@ -34,7 +35,38 @@ export function MenuBar({ menus }: Props) {
     if (focusBar) barRefs.current[0]?.focus();
   }, []);
 
-  useBackLayer(useCompact() && openIndex !== null ? () => close(false) : null);
+  const compact = useCompact();
+  useBackLayer(compact && openIndex !== null ? () => close(false) : null);
+
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const flyoutOpen = subIndex !== null;
+  // Fixed, not absolute: the popup scrolls, and a scroll box clips sideways too, so an absolute
+  // flyout inside it was cut off and scrolled the popup horizontally. Compact expands it inline.
+  useLayoutEffect(() => {
+    const flyout = flyoutRef.current;
+    const anchor = flyout?.parentElement;
+    const popup = anchor?.closest<HTMLElement>('.menubar__popup');
+    if (!flyout || !anchor || !popup || compact) return;
+    const place = () => {
+      const { left, top } = placeFlyout(
+        anchor.getBoundingClientRect(),
+        popup.getBoundingClientRect(),
+        { width: flyout.offsetWidth, height: flyout.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      flyout.style.left = `${left}px`;
+      flyout.style.top = `${top}px`;
+    };
+    place();
+    popup.addEventListener('scroll', place);
+    window.addEventListener('resize', place);
+    return () => {
+      popup.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+      flyout.style.left = '';
+      flyout.style.top = '';
+    };
+  }, [openIndex, itemIndex, flyoutOpen, compact]);
 
   // Clamp when the active workbench changes the bar out from under us.
   useEffect(() => {
@@ -226,7 +258,11 @@ export function MenuBar({ menus }: Props) {
                         </span>
                       </button>
                       {openSub && (
-                        <div className="menubar__popup menubar__popup--sub" role="menu">
+                        <div
+                          className="menubar__popup menubar__popup--sub"
+                          role="menu"
+                          ref={flyoutRef}
+                        >
                           {entry.items.map((cmd, k) => (
                             <button
                               type="button"

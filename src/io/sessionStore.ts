@@ -8,6 +8,8 @@ import type { DocFile } from './platform';
 // a student would otherwise lose everything. Cleared by clearing site data,
 // like any browser storage -- it is recovery, not a substitute for saving.
 
+import type { Breadboard } from '../core/breadboard/types';
+import type { Machine } from '../core/fsm/types';
 import type { Board, ChipDef } from '../core/model/types';
 import { openLcirDb, requestOf } from './handleStore';
 
@@ -24,7 +26,19 @@ export interface SessionChipTab {
   file?: DocFile;
 }
 
+/** An open States tab. Its step session is never kept. */
+export interface SessionMachineTab {
+  machine: Machine;
+  /** Where Save writes, kept so it still writes there after a reload. */
+  file?: DocFile;
+  dirty: boolean;
+}
+
 export interface Session {
+  /** States tabs in strip order; absent in sessions from before the States workbench. */
+  machineTabs?: SessionMachineTab[];
+  /** Id of the States tab in front. */
+  activeMachine?: string;
   /** Chip tabs after the board tab, in order; absent in sessions from before 0.8.3. */
   chipTabs?: SessionChipTab[];
   /** Index into `chipTabs` of the tab in front; absent means the board. */
@@ -35,6 +49,8 @@ export interface Session {
   file?: DocFile;
   /** Unsaved edits exist relative to `file`. */
   dirty: boolean;
+  /** The open breadboard tab, if any; absent in older sessions. */
+  breadboard?: { doc: Breadboard; file?: DocFile; dirty: boolean };
   savedAt: number;
 }
 

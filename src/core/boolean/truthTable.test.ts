@@ -95,6 +95,30 @@ describe('buildTruthTable', () => {
     const c = compile(b, noLib);
     expect(() => buildTruthTable(c, ['main/a.y'], ['main/o.a'])).toThrow(/is 4-bit, not 1-bit/);
   });
+
+  it('holds a seeded terminal at one level without making it a variable', () => {
+    const c = compile(nandBoard(), noLib);
+    const t = buildTruthTable(c, ['main/a.y'], ['main/o.a'], {
+      held: [{ path: 'main/b.y', value: 1 }],
+    });
+    expect(t.inputPaths).toEqual(['main/a.y']);
+    expect(t.rows.map((r) => bv.toString(r[0]!, 1))).toEqual(['1', '0']);
+  });
+
+  it('drives a complemented net from a seeded one, as a cut flip-flop needs', () => {
+    const b = board({
+      components: [comp('f', 'dff'), comp('lq', 'led'), comp('lqn', 'led')],
+      wires: [wire('w1', ['f', 'q'], ['lq', 'a']), wire('w2', ['f', 'qn'], ['lqn', 'a'])],
+    });
+    const c = compile(b, noLib);
+    const f = c.primitives[c.pathToPrimitive.get('main/f')!]!;
+    const plain = buildTruthTable(c, ['main/f'], ['main/lqn']);
+    expect(plain.rows.map((r) => bv.toString(r[0]!, 1))).toEqual(['X', 'X']);
+    const cut = buildTruthTable(c, ['main/f'], ['main/lq', 'main/lqn'], {
+      complements: new Map([[f.outputs[1]!, f.outputs[0]!]]),
+    });
+    expect(cut.rows.map((r) => r.map((v) => bv.toString(v, 1)).join(''))).toEqual(['01', '10']);
+  });
 });
 
 describe('tablesEqual / diffRows', () => {

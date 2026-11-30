@@ -9,6 +9,7 @@ import { oneLine } from './glyphs/symbol';
 import type { Theme } from './theme';
 import { signalStyle, type SignalState } from './theme';
 import type { CauseArrow, GlitchMarker, Segment, Track } from '../core/timing/traceView';
+import { isStateTrackPath, STATE_TRACK_KIND } from '../core/timing/stateTrack';
 
 export interface WaveformMetrics {
   rowH: number;
@@ -97,6 +98,7 @@ const LANE_SEP = '#';
 
 /** The bus track's own path, if `path` is one of its derived lane rows. */
 export function laneOriginPath(path: string): string | null {
+  if (isStateTrackPath(path)) return null;
   const i = path.lastIndexOf(LANE_SEP);
   if (i < 0) return null;
   const bit = path.slice(i + 1);
@@ -124,6 +126,8 @@ export function waveformOrderKey(
   const idx = new Map(trackOrder.map((p, i) => [p, i]));
   const direct = idx.get(path);
   if (direct !== undefined) return direct;
+  // A state track starts at the top until the person drags it elsewhere.
+  if (isStateTrackPath(path)) return -1_000_000 + Math.max(0, boardOrder.indexOf(path));
   const origin = laneOriginPath(path);
   if (origin) {
     const originIdx = boardOrder.indexOf(origin);
@@ -430,6 +434,7 @@ function drawBusRow(
     const x0 = Math.max(row.rect.x, timeToX(seg.t0));
     const x1 = Math.min(row.rect.x + row.rect.w, timeToX(seg.t1));
     if (x1 - x0 < 1) continue;
+    const stateRow = row.track.kind === STATE_TRACK_KIND;
     const color = seg.mixed ? theme.colors.warn : theme.wave.ink;
     ctx.strokeStyle = color;
     ctx.beginPath();
@@ -441,10 +446,13 @@ function drawBusRow(
     ctx.lineTo(x0 + chev, row.low);
     ctx.closePath();
     ctx.stroke();
-    if (seg.mixed) hatch(ctx, x0 + chev, row.high, x1 - chev, row.low, color, theme.strokes.min);
+    // A state segment keeps its text even with an unknown bit: `1?` is the information.
+    if (seg.mixed && !stateRow)
+      hatch(ctx, x0 + chev, row.high, x1 - chev, row.low, color, theme.strokes.min);
     else if (x1 - x0 > 24) {
-      ctx.fillStyle = theme.wave.ink;
-      ctx.fillText(seg.label, (x0 + x1) / 2, row.mid);
+      ctx.fillStyle = color;
+      if (stateRow) ctx.fillText(seg.label, (x0 + x1) / 2, row.mid, x1 - x0 - 2 * chev);
+      else ctx.fillText(seg.label, (x0 + x1) / 2, row.mid);
     }
   }
 }
@@ -651,7 +659,7 @@ export function drawWaveform(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (const tick of layout.ticks)
-    ctx.fillText(tick.label, tick.x, layout.plot.y + layout.plot.h + 6);
+    ctx.fillText(tick.label, insidePlot(ctx, layout, tick.label, tick.x), axisTextY(layout));
 
   for (const row of layout.rows) {
     const hovered =
@@ -670,7 +678,7 @@ export function drawWaveform(
     // same gutter width for label alignment, no chevron of its own.
     const laneOrigin = laneOriginPath(row.track.path);
     let labelX = 8;
-    if (row.track.width > 1) {
+    if (row.track.width > 1 && row.track.kind !== STATE_TRACK_KIND) {
       const r = chevronRect(row.rect);
       drawChevron(ctx, theme, r, !!opts.expandedTracks?.has(row.track.path));
       labelX = r.x + r.w + 4;
@@ -684,8 +692,15 @@ export function drawWaveform(
     ctx.font = `${Math.max(theme.canvasTextMin, 12)}px ${theme.fonts.mono}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(oneLine(row.track.label), labelX, row.mid, layout.metrics.labelW - (labelX + 8));
     const readout = opts.cursorValues?.get(row.track.path);
+    // The name yields to the readout: at a phone's larger text a state name ran into its value.
+    const readoutRoom = readout ? ctx.measureText(readout).width + 6 : 0;
+    ctx.fillText(
+      oneLine(row.track.label),
+      labelX,
+      row.mid,
+      Math.max(1, layout.metrics.labelW - (labelX + 8) - readoutRoom),
+    );
     if (readout) {
       ctx.fillStyle = theme.colors.accent;
       ctx.textAlign = 'right';
@@ -693,7 +708,8 @@ export function drawWaveform(
     }
 
     if (opts.showBands !== false) drawBands(ctx, theme, layout, row);
-    if (row.track.width > 1) drawBusRow(ctx, theme, layout, row);
+    if (row.track.width > 1 || row.track.kind === STATE_TRACK_KIND)
+      drawBusRow(ctx, theme, layout, row);
     else drawDigitalRow(ctx, theme, layout, row);
     for (const g of opts.glitches ?? [])
       if (g.trackPath === row.track.path) drawGlitch(ctx, theme, layout, row, g);
@@ -715,6 +731,30 @@ export function drawWaveform(
     ctx.font = `${theme.canvasTextMin}px ${theme.fonts.mono}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(formatTimePs(opts.cursor), x, layout.plot.y + layout.plot.h + 6 + 12);
+    const stamp = formatTimePs(opts.cursor);
+    ctx.fillText(
+      stamp,
+      insidePlot(ctx, layout, stamp, x),
+      axisTextY(layout) + theme.canvasTextMin + AXIS_LINE_GAP,
+    );
   }
+}
+
+const AXIS_TEXT_TOP = 6;
+const AXIS_LINE_GAP = 2;
+const axisTextY = (layout: WaveformLayout) => layout.plot.y + layout.plot.h + AXIS_TEXT_TOP;
+
+/** Axis band that holds the tick labels and, a line below, the cursor's timestamp. */
+export const axisHeightFor = (textPx: number) =>
+  Math.max(defaultWaveformMetrics.axisH, AXIS_TEXT_TOP + 2 * textPx + AXIS_LINE_GAP);
+
+/** A centred axis label kept whole inside the plot: one at the right edge was cut in half. */
+function insidePlot(
+  ctx: CanvasRenderingContext2D,
+  layout: WaveformLayout,
+  text: string,
+  x: number,
+): number {
+  const half = ctx.measureText(text).width / 2;
+  return Math.min(Math.max(x, layout.plot.x + half), layout.plot.x + layout.plot.w - half);
 }

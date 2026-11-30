@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampInt, clampPopupToCanvas, parseConstantValue } from './paramEdit';
+import { clampInt, clampIntoCanvas, clampPopupToCanvas, parseConstantValue } from './paramEdit';
 
 describe('clampInt', () => {
   it('clamps into range and rounds', () => {
@@ -76,5 +76,21 @@ describe('clampPopupToCanvas', () => {
     const r = clampPopupToCanvas(anchor, hugePopup, canvas);
     expect(r.x).toBe(0);
     expect(r.y).toBe(0);
+  });
+});
+
+describe('clampIntoCanvas', () => {
+  const field = { w: 250, h: 27 };
+  it('pulls a rename field at the right edge of a 390 px phone back inside', () => {
+    expect(clampIntoCanvas({ x: 315.7, y: 360 }, field, { w: 390, h: 648 })).toEqual({
+      x: 140,
+      y: 360,
+    });
+  });
+  it('leaves a field that fits where it is', () => {
+    expect(clampIntoCanvas({ x: 20, y: 30 }, field, { w: 390, h: 648 })).toEqual({ x: 20, y: 30 });
+  });
+  it('keeps the top-left edge when the field outgrows the canvas', () => {
+    expect(clampIntoCanvas({ x: 100, y: 700 }, field, { w: 200, h: 20 })).toEqual({ x: 0, y: 0 });
   });
 });

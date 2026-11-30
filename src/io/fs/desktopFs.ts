@@ -1,4 +1,12 @@
-import { BOARD_EXT, CHIP_EXT, LESSON_EXT, isDocumentName } from '../docExtensions';
+import {
+  BOARD_EXT,
+  BREADBOARD_EXT,
+  CHIP_EXT,
+  FSM_EXT,
+  LESSON_EXT,
+  isDocumentName,
+} from '../docExtensions';
+import { BREADBOARD_ENABLED } from '../features';
 // Desktop file backend. Same eleven signatures as the browser one, on native
 // pickers and a real filesystem.
 //
@@ -132,7 +140,14 @@ export function exportDoc(doc: LibraryDoc, filename: string): void {
 // --- Document files (File > Open / Save As), the boardFile.ts half ---
 
 /** Without the dot, as the native dialog wants; `json` still finds pre-extension saves. */
-const OPEN_EXTENSIONS = [BOARD_EXT, CHIP_EXT, LESSON_EXT, '.json'].map((e) => e.slice(1));
+const OPEN_EXTENSIONS = [
+  BOARD_EXT,
+  CHIP_EXT,
+  LESSON_EXT,
+  ...(BREADBOARD_ENABLED ? [BREADBOARD_EXT] : []),
+  FSM_EXT,
+  '.json',
+].map((e) => e.slice(1));
 
 export async function pickDocumentFile(startIn?: LibraryDir): Promise<DocFile | undefined> {
   const { open } = await dialog();
@@ -172,6 +187,8 @@ const SAVE_KINDS: Record<string, string> = {
   [BOARD_EXT]: 'Logicuitry board',
   [CHIP_EXT]: 'Logicuitry chip',
   [LESSON_EXT]: 'Logicuitry lesson',
+  [BREADBOARD_EXT]: 'Logicuitry breadboard',
+  [FSM_EXT]: 'Logicuitry state machine',
 };
 
 /** Filtered by the suggested name's own extension, so the dialog never appends another. */

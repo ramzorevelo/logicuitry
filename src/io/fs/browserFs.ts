@@ -1,4 +1,12 @@
-import { BOARD_EXT, CHIP_EXT, LESSON_EXT, isDocumentName } from '../docExtensions';
+import {
+  BOARD_EXT,
+  BREADBOARD_EXT,
+  CHIP_EXT,
+  FSM_EXT,
+  LESSON_EXT,
+  isDocumentName,
+} from '../docExtensions';
+import { BREADBOARD_ENABLED } from '../features';
 // Browser file backend: the library lives as JSON files in a user-picked
 // directory (the git-tracked library folder). Chromium gets the
 // real picker with a persisted handle; other browsers fall back to manual
@@ -12,7 +20,7 @@ import { loadDirectoryHandle, saveDirectoryHandle, type DirKind } from '../handl
 import type { DocFile, LibraryDir } from '../platform';
 import { loadChipLibraryWith } from './chipLibrary';
 
-export type LibrarySubdir = 'chips' | 'boards' | 'lessons';
+export type LibrarySubdir = 'chips' | 'boards' | 'lessons' | 'machines';
 
 const asHandle = (dir: LibraryDir) => dir as unknown as FileSystemDirectoryHandle;
 
@@ -149,6 +157,14 @@ interface FilePickerWindow {
 
 const filePicker = (): FilePickerWindow => window as unknown as FilePickerWindow;
 
+const OPEN_EXTENSIONS = [
+  BOARD_EXT,
+  CHIP_EXT,
+  LESSON_EXT,
+  ...(BREADBOARD_ENABLED ? [BREADBOARD_EXT] : []),
+  FSM_EXT,
+];
+
 const DOC_TYPES = [
   {
     description: 'Logicuitry board',
@@ -161,6 +177,13 @@ const DOC_TYPES = [
   {
     description: 'Logicuitry lesson',
     accept: { 'application/json': [LESSON_EXT] },
+  },
+  ...(BREADBOARD_ENABLED
+    ? [{ description: 'Logicuitry breadboard', accept: { 'application/json': [BREADBOARD_EXT] } }]
+    : []),
+  {
+    description: 'Logicuitry state machine',
+    accept: { 'application/json': [FSM_EXT] },
   },
 ];
 
@@ -177,6 +200,9 @@ function touchFirst(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 }
 
+/** Only a cancel is silent: any other rejection is a real failure the caller must show. */
+const isDismissal = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
+
 export async function pickDocumentFile(startIn?: LibraryDir): Promise<DocFile | undefined> {
   const show = filePicker().showOpenFilePicker;
   if (!show) return (await chooseUploadedFiles(false))[0];
@@ -184,8 +210,9 @@ export async function pickDocumentFile(startIn?: LibraryDir): Promise<DocFile | 
     const types = touchFirst() ? {} : { types: DOC_TYPES };
     const handles = await show({ ...types, ...(startIn ? { startIn } : {}) });
     return handles[0];
-  } catch {
-    return undefined; // dismissed
+  } catch (e) {
+    if (isDismissal(e)) return undefined;
+    throw e;
   }
 }
 
@@ -206,8 +233,9 @@ export async function pickDocumentFiles(
   try {
     const handles = await show({ multiple: true, ...types, ...(startIn ? { startIn } : {}) });
     return [...handles];
-  } catch {
-    return []; // dismissed
+  } catch (e) {
+    if (isDismissal(e)) return [];
+    throw e;
   }
 }
 
@@ -219,7 +247,7 @@ function chooseUploadedFiles(multiple: boolean, accept?: readonly string[]): Pro
     input.type = 'file';
     input.multiple = multiple;
     if (!touchFirst()) {
-      input.accept = (accept ?? [BOARD_EXT, CHIP_EXT, LESSON_EXT]).join(',');
+      input.accept = (accept ?? OPEN_EXTENSIONS).join(',');
     }
     input.hidden = true;
     const done = (files: File[]) => {
@@ -312,10 +340,22 @@ export async function saveBlob(
  *  and reading a video whole just to fail JSON.parse can kill the tab. */
 export const MAX_DOC_BYTES = 32 * 1024 * 1024;
 
+/** Android hands back content links, and Chromium fails a provider that cannot report the file's
+ *  size (Drive, some chat apps) as not found, which reads as a moved file. */
+export const UNREADABLE_ON_PHONE =
+  'that file could not be read here. If it is still there, copy it to Downloads, then open it from there';
+
 export async function readDocFile(file: DocFile): Promise<string> {
-  const blob = file instanceof File ? file : await asFile(file).getFile();
-  if (blob.size > MAX_DOC_BYTES) throw new Error('too large to be a Logicuitry file');
-  return blob.text();
+  try {
+    const blob = file instanceof File ? file : await asFile(file).getFile();
+    if (blob.size > MAX_DOC_BYTES) throw new Error('too large to be a Logicuitry file');
+    return await blob.text();
+  } catch (e) {
+    const unreadable =
+      e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'NotReadableError');
+    if (unreadable && touchFirst()) throw new Error(UNREADABLE_ON_PHONE);
+    throw e;
+  }
 }
 
 /** Throws when permission has lapsed, which is the caller's cue to fall back

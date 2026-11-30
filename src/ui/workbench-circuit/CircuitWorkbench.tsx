@@ -17,6 +17,7 @@ import {
   type Viewport,
 } from '../../render/scene';
 import {
+  soleSelectedNetLabel,
   useCircuitStore,
   VARIABLE_ARITY_GATES,
   type ComponentPins,
@@ -28,7 +29,7 @@ import {
  *  (a0..an, y), so no wire is disturbed by the change. */
 const SWAPPABLE_GATE_KINDS = ['and', 'or', 'nand', 'nor', 'xor', 'xnor'] as const;
 import { MAX_WIDTH } from '../../core/value/busValue';
-import { clampInt, clampPopupToCanvas, parseConstantValue } from './paramEdit';
+import { clampInt, clampIntoCanvas, clampPopupToCanvas, parseConstantValue } from './paramEdit';
 import { useToolPopup } from './toolPopup';
 import { bounceOn } from '../../core/sim/primitives/bounce';
 import {
@@ -75,12 +76,12 @@ import {
   wiredPinKeys,
   type PinTarget,
 } from './pinTargets';
-import { groupNameBox, groupRects, renderBoard } from './editorScene';
+import { groupMemberBounds, groupNameBox, groupRects, renderBoard } from './editorScene';
 import { circuitDrawnBounds, fitViewport } from './fitView';
+import { createFitHold } from './fitHold';
 import { groupContaining, groupHandleAt, groupMemberIds } from './groupHit';
 import { useCompact, useLandscape } from '../compact';
 import { useBackLayer } from '../backStack';
-import { formatTimePs } from '../../render/waveform';
 import { useCoarsePointer } from '../pointerKind';
 import { SelectionActionBar } from './SelectionActionBar';
 import { LONG_PRESS_MS, initialGestureState, reduceGesture, type Intent } from './touchGestures';
@@ -91,7 +92,7 @@ import { useChallengeStore } from './challengeStore';
 import { useOnboardingStore } from '../onboarding/onboardingStore';
 import { challengeMenuItems } from './challengeMenu';
 import { buildStaOverlay } from './staOverlay';
-import { activeChecks, checksTabShown, revealViewport } from './checksView';
+import { activeChecks, checksTabShown, revealViewport, setChecksTheme } from './checksView';
 import type { RoutablePin } from './autoRoute';
 import { routeInBackground, type BackgroundRoute } from './routeInBackground';
 import { StaCard } from './StaCard';
@@ -109,7 +110,12 @@ import {
   dipCellIndexAt,
 } from '../../render/glyphs/io';
 import { rectContains, rectFromPoints, rectsIntersect, type Rect } from '../../render/scene';
-import { pickDocumentFile, readDocumentFile } from '../../io/boardFile';
+import {
+  boardFileName,
+  breadboardFileName,
+  pickDocumentFile,
+  readDocumentFile,
+} from '../../io/boardFile';
 import { useShellStore } from '../store';
 import type {
   ChipLibrary,
@@ -127,11 +133,11 @@ import type {
 import { VENDOR_NAME, type DatasheetColumn } from '../../core/parts/partsDb';
 import { ColorSwatches } from './ColorSwatches';
 import { wireDisplayInfo } from './wireDisplay';
+import { trackPathOfNet, trackWireIds } from './trackWires';
 import { recoloredWire, styledGroup } from '../../core/model/palette';
 import { isOutputSlot } from '../../core/model/pinSlots';
 import {
   alignDeltas,
-  cornerBeatsSegment,
   distributeDeltas,
   dragCorner,
   groupRotate,
@@ -169,9 +175,20 @@ import {
 import {
   LOOSE_HIT_RADIUS,
   MIN_HIT_RADIUS,
-  TOUCH_HIT_RADIUS,
+  loosePinRadius,
   WIRE_BODY_HIT_RADIUS,
+  hitRadius,
 } from '../../render/hitTest';
+import {
+  continuesCycle,
+  hoverPick,
+  keyTargets,
+  keptCandidate,
+  nextCandidate,
+  rankHandles,
+  type ClickCycle,
+  type HandleHit,
+} from './selectionCycle';
 import { PreviewController } from '../../render/ghostPreview';
 import { PackageDialog } from './PackageDialog';
 import { ImportChipDialog } from './ImportChipDialog';
@@ -181,7 +198,7 @@ import { saveOpenChip } from '../document/chipSave';
 import { isBuiltinChipDef } from '../../core/parts/packages';
 import { BuildCircuitDialog } from './BuildCircuitDialog';
 import { componentPaths } from '../../core/model/compile';
-import { keyBelongsElsewhere } from '../panelKeys';
+import { isNudgeTarget, keyBelongsElsewhere, type KeyTarget } from '../panelKeys';
 import { circuitFromNetlist } from './buildCircuit';
 import { LabelConflictDialog } from './LabelConflictDialog';
 import { CloseTabDialog } from './CloseTabDialog';
@@ -194,6 +211,10 @@ import {
   type SplicePins,
 } from './spliceOnWire';
 import { extractInternalSelection } from './duplicate';
+import { FsmLinkStrip, FsmUpdateReportDialog, UnlinkGroupDialog } from './FsmLinkStrip';
+import type { UpdateReport } from './fsmBoard';
+import { useLinkRows } from './fsmLinks';
+import { openMachineFiles } from '../workbench-states/machineDocument';
 import { getPrefs, usePrefsStore } from '../prefs';
 import { sevenSegCommon } from '../../core/sim/primitives/display';
 import { clearParam, STATEFUL_KINDS, type ClearMode } from '../../core/sim/primitives/sequential';
@@ -204,11 +225,12 @@ import {
 } from '../../core/sim/primitives/ram';
 import { COUNTER_DEFAULT_WIDTH } from '../../core/sim/primitives/counter';
 import { SHIFTREG_DEFAULT_WIDTH } from '../../core/sim/primitives/shiftreg';
-import { busLabelHitPoints } from './busBadge';
+import { busLabelHitPoints, busMarkedWires } from './busBadge';
 import { useContributeMenus, useMenuCommand } from '../menu/MenuProvider';
-import type { Menu } from '../menu/menuModel';
+import type { Menu, MenuCommand } from '../menu/menuModel';
+import { BREADBOARD_ENABLED } from '../../io/features';
 import { CIRCUIT_COMMANDS } from '../menu/circuitCommands';
-import { GATE_STEP_TIP, SETTLE_TIP, SETTLED_TEXT } from './gateStep';
+import { GATE_STEP_TIP, SETTLE_TIP, SETTLED_TEXT, simStatusText, withFlipped } from './gateStep';
 import { SHORTCUTS, historyKey } from '../menu/shortcuts';
 import { getPrimitive, hasPrimitive } from '../../core/sim/primitives/registry';
 import { serializePinView, type PinViewState } from '../../core/sim/primitives/busPins';
@@ -258,11 +280,15 @@ import type { Expr } from '../../core/boolean/expr';
 import { PaletteRail } from './PaletteRail';
 import { ToolIcon, type IconName } from '../components/ToolIcon';
 import { modalKeysHeld } from '../modalKeys';
-import { LessonPanel } from '../lesson/LessonPanel';
+import { LessonHeadline, LessonPanel } from '../lesson/LessonPanel';
 import { useLessonStore } from '../lesson/lessonStore';
 import { handleLessonKey } from '../lesson/lessonKeys';
 import { LessonCanvasBar, LessonInspector, LessonStepList } from '../lesson/LessonEditor';
 import { useLessonEditorStore } from '../lesson/lessonEditorStore';
+import { useBreadboardStore } from '../workbench-breadboard/breadboardStore';
+import { BreadboardView, runUpdate } from '../workbench-breadboard/BreadboardView';
+import { closeBreadboard } from '../workbench-breadboard/breadboardDocument';
+import { breadboardMenu, menusWhileBreadboardFront } from '../workbench-breadboard/breadboardMenus';
 import { handleLessonEditorKey } from '../lesson/lessonEditorKeys';
 import { LessonWorkspace } from '../lesson/workspace/LessonWorkspace';
 import { useWorkspaceStore } from '../lesson/workspace/workspaceStore';
@@ -432,16 +458,15 @@ const DEFAULT_VIEW: Viewport = { panX: -16, panY: -24, zoom: DEFAULT_ZOOM };
 /** Movement below this is a tap, not a drag -- a finger never holds still. */
 const TAP_SLOP = 6;
 
-/** Waveform-track kinds and the pin whose net the track observes. */
-const TRACK_PIN: Record<string, string> = {
-  clock: 'y',
-  toggle: 'y',
-  button: 'y',
-  inport: 'y',
-  outport: 'a',
-  led: 'a',
-  probe: 'a',
+/** Arrow-key nudge direction, in grid steps. */
+const NUDGE_DIRECTION: Readonly<Record<string, Vec2>> = {
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
 };
+/** Grid steps per Shift+Arrow press. */
+const NUDGE_COARSE_STEPS = 4;
 
 // Only toggle/constant/probe/busdisplay/port/decoder/encoder/mux
 // get the width param overlay, each with its own shape (see paramEdit
@@ -468,6 +493,9 @@ function textMeasureContext(): CanvasRenderingContext2D | null {
 const WIDTH_LABEL_KINDS = new Set(['inport', 'outport', 'probe', 'busdisplay', 'led']);
 // Long enough to spin up a budget phone's vibration motor.
 const LIFT_BUZZ_MS = 30;
+// Screen px: two clicks this close are "the same spot" for selection cycling; a fingertip lands looser.
+const CLICK_SLOP_PX = 6;
+const TAP_CYCLE_SLOP_PX = 16;
 // A pull draws no caption, so its overlay offers the width alone.
 const PULL_KINDS = new Set(['pullup', 'pulldown']);
 
@@ -593,7 +621,15 @@ export function CircuitWorkbench() {
     screen: Vec2;
     value: string;
     flash?: boolean;
+    /** Powered: a read-only field holding the refusal, not an editor. */
+    refused?: boolean;
   } | null>(null);
+  const renamingRef = useRef(renaming);
+  renamingRef.current = renaming;
+  const renameInputRef = useRef<HTMLElement | null>(null);
+  // Set by a placement that opened the field: the same press's mousedown would
+  // otherwise move focus to the page and commit the field empty.
+  const keepRenameFocusRef = useRef(false);
 
   // Blocked-gesture feedback. The flash lives in a ref + rAF (it must not
   // re-render the tree 60 times for a 400ms pulse); only the words are state.
@@ -786,6 +822,21 @@ export function CircuitWorkbench() {
   const lessonPlaying = useLessonStore((s) => s.lesson !== null);
   const playLockRef = useRef(lessonPlaying);
   playLockRef.current = lessonPlaying;
+  // The breadboard is its own document tab, not a schematic Tab: it stands aside for a lesson.
+  const lessonActive = useLessonEditorStore((s) => s.draft !== null) || lessonPlaying;
+  const bbOpen = useBreadboardStore((s) => s.doc !== null);
+  const bbFront = useBreadboardStore((s) => s.doc !== null && s.front);
+  const bbPowered = useBreadboardStore((s) => s.powered);
+  const bbCanUndo = useBreadboardStore((s) => s.past.length > 0);
+  const bbCanRedo = useBreadboardStore((s) => s.future.length > 0);
+  const bbHasSelection = useBreadboardStore((s) => s.selection !== null);
+  const bbDirty = useBreadboardStore((s) => s.doc !== null && s.doc !== s.clean);
+  const bbTabLabel = useBreadboardStore((s) =>
+    s.doc ? (s.file?.name ?? breadboardFileName(s.doc)) : '',
+  );
+  useEffect(() => {
+    if (lessonActive && bbFront) useBreadboardStore.getState().setFront(false);
+  }, [lessonActive, bbFront]);
   const toolbarRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (toolbarRef.current) toolbarRef.current.inert = editingLesson;
@@ -811,6 +862,10 @@ export function CircuitWorkbench() {
   // The click that trails a hold's release must not act as a tap: it would
   // collapse the selection, or flip the switch that was held.
   const suppressClickRef = useRef(false);
+  // Click cycling: the last plain selecting click, and the screen point of a
+  // mouse press that grabbed (null when the press did something else).
+  const clickCycleRef = useRef<ClickCycle | null>(null);
+  const grabPressRef = useRef<Vec2 | null>(null);
 
   const store = useCircuitStore;
   const rev = useCircuitStore((s) => s.rev);
@@ -945,6 +1000,14 @@ export function CircuitWorkbench() {
         useCircuitStore.setState({ error: 'import: that file is a lesson, not a circuit' });
         return;
       }
+      if (doc.kind === 'breadboard') {
+        useCircuitStore.setState({ error: 'import: that file is a breadboard, not a circuit' });
+        return;
+      }
+      if (doc.kind === 'machine') {
+        useCircuitStore.setState({ error: 'import: that file is a state machine, not a circuit' });
+        return;
+      }
       // Pasting a chip's insides loses its identity, which is rarely what was meant.
       if (doc.kind === 'chip') {
         setImportingChip({ def: doc.def, file });
@@ -1011,6 +1074,10 @@ export function CircuitWorkbench() {
   const chipLib = useCircuitStore((s) => s.chipLib);
   const board = useCircuitStore((s) => s.board);
   const selection = useCircuitStore((s) => s.selection);
+  // An edit changes what lies under the cycle's spot, so the cycle ends.
+  useEffect(() => {
+    clickCycleRef.current = null;
+  }, [board, activeTabId]);
   const mode = useCircuitStore((s) => s.mode);
   // Powering on/off, or entering/leaving bubble mode, is a new context: what
   // the previous one already explained should not be held against this one.
@@ -1046,6 +1113,21 @@ export function CircuitWorkbench() {
     const st = store.getState();
     return [st.gateStatus(prefix), st.gateOverlay(prefix) !== undefined];
   }, [powered, running, rev, store, prefix]);
+  const simStatus = simStatusText({
+    powered,
+    running,
+    oscillating: !!oscillation,
+    runBehind,
+    gateStatus,
+    gateRunShown,
+    simTime,
+  });
+  const simStatusTitle =
+    powered && oscillation?.length ? `Loop through ${oscillation.join(', ')}` : undefined;
+  const gateStepTitle =
+    canStep || running || !powered ? `${GATE_STEP_TIP}${key('.')}` : SETTLED_TEXT;
+  const settleTitle = canSettle || running || !powered ? SETTLE_TIP : 'Settled: nothing is pending';
+  const pausedSim = powered && !running;
   const buildBlockReason = buildBlockedReason({
     tab: activeTab.kind,
     viewOnly,
@@ -1055,6 +1137,13 @@ export function CircuitWorkbench() {
     powered,
   });
   const buildBlocked = buildBlockReason ? blockedText(buildBlockReason) : undefined;
+  const fsmRows = useLinkRows();
+  const fsmRowsRef = useRef(fsmRows);
+  fsmRowsRef.current = fsmRows;
+  const fsmUpdatable = fsmRows.find((r) => r.action === 'update')?.groupId;
+  const [fsmReport, setFsmReport] = useState<UpdateReport | null>(null);
+  // Machine names of the linked groups an Ungroup would dissolve, while it asks.
+  const [unlinkAsk, setUnlinkAsk] = useState<string[] | null>(null);
   // The output a build just made, so Analyze opens on it rather than on whatever came first.
   const [focusOutputPath, setFocusOutputPath] = useState<string | undefined>(undefined);
   const clearFocusOutput = useCallback(() => setFocusOutputPath(undefined), []);
@@ -1130,21 +1219,8 @@ export function CircuitWorkbench() {
     const st = store.getState();
     const path = st.hoverTrackPath;
     if (!path || !st.powered || activeTab.kind !== 'board') return undefined;
-    const name = path.startsWith('main/') ? path.slice(5) : path;
-    const comp = st.board.components.find((c) => (c.label || c.id) === name);
-    if (!comp) return undefined;
-    const pin = TRACK_PIN[comp.kind];
-    if (!pin) return undefined;
-    const net = st.netOfPin(comp.id, pin);
-    if (net === undefined) return undefined;
-    const ids = new Set<string>();
-    for (const w of st.board.wires)
-      for (const end of [w.a, w.b])
-        if (end.kind === 'pin' && st.netOfPin(end.component, end.pin) === net) {
-          ids.add(w.id);
-          break;
-        }
-    return ids;
+    const compiled = st.simCompiled();
+    return compiled ? trackWireIds(st.board, compiled, path) : undefined;
   };
 
   // Selecting a junction highlights every wire on its whole physically-joined
@@ -1309,7 +1385,7 @@ export function CircuitWorkbench() {
         selection: st.selection,
         lifted: liftedRef.current !== null,
         gateRing: gate?.wires,
-        gatePending: gate?.parts,
+        gatePending: withFlipped(gate?.parts, st.flippedPending(prefix)),
         stale: st.staleInstances,
         pinSignal: (id, pin) => st.pinSignal(id, pin, prefix),
         highlightWires: combinedHighlightWires(),
@@ -1630,15 +1706,23 @@ export function CircuitWorkbench() {
 
   const wavePanelRef = useRef<HTMLDivElement>(null);
   const dockHeightRef = useRef(0);
+  const fitPendingRef = useRef(false);
+  const fitHoldRef = useRef(createFitHold());
 
   const fitView = () => {
     const canvas = canvasRef.current;
     const theme = themeRef.current;
     const st = store.getState();
     if (!canvas || !theme) return;
-    // A fit frames the dock height of this moment; a rotation's resize arriving after it must not
-    // shift the fitted view again.
+    const bb = useBreadboardStore.getState();
+    // Hidden behind the breadboard the canvas measures nothing: fit once it shows again.
+    if (bb.front && bb.doc !== null) {
+      fitPendingRef.current = true;
+      return;
+    }
+    // The dock baseline restarts at each fit, so a dock change after release measures from it.
     if (wavePanelRef.current) dockHeightRef.current = wavePanelRef.current.offsetHeight;
+    fitHoldRef.current.noteFit();
     const bounds = circuitDrawnBounds(st.activeCircuit(), st.chipLib, theme);
     if (!bounds) {
       setViewport(DEFAULT_VIEW);
@@ -1646,22 +1730,28 @@ export function CircuitWorkbench() {
     }
     const cw = canvas.clientWidth || canvas.width;
     const ch = canvas.clientHeight || canvas.height;
-    setViewport(
-      fitViewport(
-        bounds,
-        cw,
-        ch,
-        2 * theme.gridSchematic,
-        MIN_ZOOM,
-        Math.min(MAX_ZOOM, DEFAULT_ZOOM * 2),
-      ),
+    const inset = quickPanelInset(canvas, cw, ch);
+    const fit = fitViewport(
+      bounds,
+      cw - inset.left,
+      ch - inset.top,
+      2 * theme.gridSchematic,
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, DEFAULT_ZOOM * 2),
     );
+    setViewport({
+      ...fit,
+      panX: fit.panX - inset.left / fit.zoom,
+      panY: fit.panY - inset.top / fit.zoom,
+    });
   };
 
   useEffect(() => {
     themeRef.current = schematicTheme();
+    setChecksTheme(themeRef.current);
     const sync = () => {
       themeRef.current = schematicTheme();
+      setChecksTheme(themeRef.current);
       drawRef.current();
     };
     const obs = new MutationObserver(sync);
@@ -1678,6 +1768,7 @@ export function CircuitWorkbench() {
         c.width = Math.round(box.clientWidth * dpr);
         c.height = Math.round(box.clientHeight * dpr);
         drawRef.current();
+        fitHoldRef.current.canvasResized(() => fitRef.current());
       }
     };
     const ro = new ResizeObserver(size);
@@ -1728,7 +1819,9 @@ export function CircuitWorkbench() {
     const ro = new ResizeObserver(() => {
       const lostPx = panel.offsetHeight - dockHeightRef.current;
       dockHeightRef.current = panel.offsetHeight;
-      if (lostPx !== 0) setViewport((vp) => keepCentreOnHeightLoss(vp, lostPx));
+      fitHoldRef.current.dockResized(lostPx, (px) =>
+        setViewport((vp) => keepCentreOnHeightLoss(vp, px)),
+      );
     });
     ro.observe(panel);
     return () => ro.disconnect();
@@ -1737,8 +1830,23 @@ export function CircuitWorkbench() {
   const fitRef = useRef(fitView);
   fitRef.current = fitView;
 
+  // Capture phase: a gesture the canvas stops still counts as the person taking the camera.
+  useEffect(() => {
+    const release = () => fitHoldRef.current.release();
+    const opts = { capture: true, passive: true };
+    window.addEventListener('pointerdown', release, opts);
+    window.addEventListener('keydown', release, opts);
+    window.addEventListener('wheel', release, opts);
+    return () => {
+      window.removeEventListener('pointerdown', release, opts);
+      window.removeEventListener('keydown', release, opts);
+      window.removeEventListener('wheel', release, opts);
+    };
+  }, []);
+
   // A turned phone gets a fresh fit, or a portrait-framed board sits below the short canvas. Keyed
-  // on the shell, not on resizes: a panel or the soft keyboard must keep the instructor's camera.
+  // on the shell, not on resizes: once the hold is released, a panel or the soft keyboard keeps the
+  // instructor's camera.
   const landscapeShell = useLandscape() && compact;
   const lastShell = useRef(landscapeShell);
   useEffect(() => {
@@ -1764,15 +1872,19 @@ export function CircuitWorkbench() {
     fitRef.current();
   }, [fitRequest]);
 
+  useEffect(() => {
+    if (bbFront || !fitPendingRef.current) return;
+    fitPendingRef.current = false;
+    fitRef.current();
+  }, [bbFront]);
+
   const revealAbove = useCircuitStore((s) => s.revealAbove);
   useEffect(() => {
     const canvas = canvasRef.current;
     const theme = themeRef.current;
     if (!revealAbove || !canvas || !theme) return;
     const rect = canvas.getBoundingClientRect();
-    // The phone's floating Power/Run panel covers the canvas's top edge.
-    const quick = canvas.parentElement?.querySelector('.circuit-quick')?.getBoundingClientRect();
-    const top = quick && quick.height > 0 ? quick.bottom - rect.top : 0;
+    const { top } = quickPanelInset(canvas, rect.width, rect.height);
     const bottom = Math.min(rect.height, revealAbove.aboveY - rect.top);
     if (bottom - top <= 0) return;
     const st = store.getState();
@@ -1811,6 +1923,8 @@ export function CircuitWorkbench() {
     const onKey = (e: KeyboardEvent) => {
       // A dialog is up: it owns the keyboard, buttons and all.
       if (modalKeysHeld()) return;
+      // The breadboard tab in front has its own key handler.
+      if (useBreadboardStore.getState().front) return;
       if (handleLessonKey(e)) return;
       if (handleLessonEditorKey(e)) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -1875,9 +1989,29 @@ export function CircuitWorkbench() {
         s.gateStep();
         return;
       }
+      const nudge = NUDGE_DIRECTION[e.key];
+      if (nudge) {
+        // Left alone when it can't apply, so a focused control still gets its arrows.
+        const pending =
+          dragRef.current ||
+          wireDragRef.current ||
+          wiringRef.current ||
+          lassoRef.current ||
+          cutRef.current ||
+          smartConnectRef.current ||
+          duplicateRef.current ||
+          document.querySelector('.menubar__popup');
+        const theme = themeRef.current;
+        if (e.ctrlKey || e.metaKey || e.altKey || s.selection.size === 0) return;
+        if (pending || !theme || !isNudgeTarget(e.target as KeyTarget | null)) return;
+        e.preventDefault();
+        const step = theme.gridSchematic * (e.shiftKey ? NUDGE_COARSE_STEPS : 1);
+        s.nudgeSelection(nudge.x * step, nudge.y * step, resolveWireEnd, componentPins);
+        return;
+      }
       // Keys act on the hovered item when one is under the cursor, else the
       // selection (KiCad precedence).
-      const hoverIds = hoverItemRef.current ? new Set([hoverItemRef.current]) : undefined;
+      const hoverIds = keyTargets(hoverItemRef.current, s.selection);
       if (e.key === 'Delete' || e.key === 'Backspace') {
         s.deleteSelection(hoverIds, resolveWireEnd);
         hoverItemRef.current = null;
@@ -1980,7 +2114,7 @@ export function CircuitWorkbench() {
         // Ctrl+G / Ctrl+Shift+G, not a bare letter: the single-key grammar is
         // spoken for by the tools, and grouping is the same pair everywhere.
         e.preventDefault();
-        if (e.shiftKey) s.ungroupSelection();
+        if (e.shiftKey) requestUngroupRef.current();
         else void s.groupSelection();
       } else if (e.key === 'Enter' && smartConnectRef.current) {
         commitSmartConnect();
@@ -1989,6 +2123,12 @@ export function CircuitWorkbench() {
         duplicateRef.current = null;
         s.commitDuplicate(dup.base, dup.offset);
         drawRef.current();
+      } else if ((e.key === 'Enter' || e.key === 'F2') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = soleSelectedNetLabel(s.activeCircuit(), s.selection);
+        if (target) {
+          e.preventDefault();
+          openRenameForRef.current(target);
+        }
       } else if (e.key === 'Escape') {
         const nothingToCancel =
           !wiringRef.current &&
@@ -2265,7 +2405,7 @@ export function CircuitWorkbench() {
   /** Announces a gesture the current mode refuses. Always flashes the thing
    *  that was refused and always buzzes (throttled); says why only when the
    *  policy allows, so hammering the gesture cannot stack or nag. */
-  const reportBlocked = (reason: BlockedReason, ids: Iterable<string> = []) => {
+  const reportBlocked = (reason: BlockedReason, ids: Iterable<string> = [], sayWhy = true) => {
     const idSet = new Set(ids);
     if (idSet.size > 0) {
       blockedRef.current = { ids: idSet, start: performance.now() };
@@ -2285,12 +2425,48 @@ export function CircuitWorkbench() {
       }
     }
     hapticRef.current();
-    if (!noticePolicyRef.current.shouldAnnounce(reason, Date.now())) return;
+    if (!sayWhy || !noticePolicyRef.current.shouldAnnounce(reason, Date.now())) return;
     announce(blockedText(reason));
   };
 
   const reportBlockedRef = useRef(reportBlocked);
   reportBlockedRef.current = reportBlocked;
+
+  /** A refused click with a tool armed also disarms it, or every tap after it is refused too. */
+  const refuseTool = (reason: BlockedReason) => {
+    reportBlocked(reason);
+    store.getState().setTool({ kind: 'select' });
+  };
+
+  /** Rebuilds a linked group from the machine the strip found for it; one undo step. */
+  const updateFromDiagram = (groupId: string) => {
+    if (buildBlockReason) return reportBlocked(buildBlockReason);
+    const row = fsmRowsRef.current.find((r) => r.groupId === groupId);
+    if (!row || (row.status.kind !== 'stale' && row.status.kind !== 'sync')) return;
+    const result = store
+      .getState()
+      .updateFsmGroup(groupId, row.status.source.machine, schematicTheme());
+    if (!result.ok) return announce(`Update from diagram: ${result.reason}`);
+    setFsmReport(result.report);
+  };
+  const updateFromDiagramRef = useRef(updateFromDiagram);
+  updateFromDiagramRef.current = updateFromDiagram;
+
+  // Ungrouping a generated group cuts its link, and Update from diagram stops reaching its parts.
+  const requestUngroup = () => {
+    const s = store.getState();
+    const circuit = s.activeCircuit();
+    const touched = new Set(
+      circuit.components.filter((c) => s.selection.has(c.id) && c.group).map((c) => c.group!),
+    );
+    const linked = (circuit.groups ?? []).flatMap((g) =>
+      touched.has(g.id) && g.fsm ? [g.fsm.machineName] : [],
+    );
+    if (linked.length === 0) s.ungroupSelection();
+    else setUnlinkAsk(linked);
+  };
+  const requestUngroupRef = useRef(requestUngroup);
+  requestUngroupRef.current = requestUngroup;
 
   const announce = (text: string) => {
     setNotice(text);
@@ -2759,28 +2935,41 @@ export function CircuitWorkbench() {
     return circuitRoutes(st.activeCircuit(), st.chipLib, theme, theme.gridSchematic);
   };
 
-  /** Hit -> the shape cornerBeatsSegment arbitrates on. */
-  const asHit = (h: { wire: Wire; d: number } | undefined) =>
-    h ? { wireId: h.wire.id, d: h.d } : undefined;
+  /** A handle's screen budget in world units. A finger gets the touch floor
+   *  for every handle, not only pins, or a missed tap clears the selection. */
+  const handleRadius = (basePx: number): number =>
+    hitRadius(basePx, {
+      zoom: viewportRef.current.zoom,
+      presentation: themeRef.current?.presentation ?? false,
+      touch: coarseRef.current,
+    });
 
-  const wireAt = (world: Vec2): { wire: Wire; seg: number; d: number } | undefined => {
+  const nearest = <T extends { d: number }>(hits: readonly T[]): T | undefined =>
+    hits.reduce<T | undefined>((best, h) => (!best || h.d < best.d ? h : best), undefined);
+
+  /** Each wire's nearest segment within reach of the press. */
+  const wireHitsAt = (world: Vec2): { wire: Wire; seg: number; d: number }[] => {
     const st = store.getState();
-    // Tight (not a fat point-target): must not swallow a parallel wire one
-    // grid unit over.
-    const radius = WIRE_BODY_HIT_RADIUS / viewportRef.current.zoom;
+    // Tight on a mouse (not a fat point-target): must not swallow a parallel
+    // wire one grid unit over. Nearest still wins under a finger's wider reach.
+    const radius = handleRadius(WIRE_BODY_HIT_RADIUS);
     const routes = computeRoutes();
-    let best: { wire: Wire; seg: number; d: number } | undefined;
+    const hits: { wire: Wire; seg: number; d: number }[] = [];
     for (const wire of st.activeCircuit().wires) {
       const pts = routes.get(wire.id);
       if (!pts) continue;
+      let best: { wire: Wire; seg: number; d: number } | undefined;
       for (let i = 0; i < pts.length - 1; i++) {
         const proj = projectOntoSegment(world, pts[i]!, pts[i + 1]!);
         const d = Math.hypot(proj.x - world.x, proj.y - world.y);
         if (d <= radius && (!best || d < best.d)) best = { wire, seg: i, d };
       }
+      if (best) hits.push(best);
     }
-    return best;
+    return hits;
   };
+
+  const wireAt = (world: Vec2) => nearest(wireHitsAt(world));
 
   const beginWireDrag = (wire: Wire, seg: number, world: Vec2) => {
     const a = resolveWireEnd(wire.a);
@@ -2819,22 +3008,24 @@ export function CircuitWorkbench() {
   // Interior-vertex hit-test for a true corner drag (M4.3), checked before
   // the segment case in select mode -- clicking near a bend should grab the
   // corner itself, not the nearer of its two adjacent segments.
-  const cornerAt = (
+  const cornerHitsAt = (
     world: Vec2,
-  ): { wire: Wire; idx: number; displayPts: Vec2[]; d: number } | undefined => {
+  ): { wire: Wire; idx: number; displayPts: Vec2[]; d: number }[] => {
     const st = store.getState();
-    const radius = MIN_HIT_RADIUS / viewportRef.current.zoom;
+    const radius = handleRadius(MIN_HIT_RADIUS);
     const routes = computeRoutes();
-    let best: { wire: Wire; idx: number; displayPts: Vec2[]; d: number } | undefined;
+    const hits: { wire: Wire; idx: number; displayPts: Vec2[]; d: number }[] = [];
     for (const wire of st.activeCircuit().wires) {
       const pts = routes.get(wire.id);
       if (!pts) continue;
+      let best: { wire: Wire; idx: number; displayPts: Vec2[]; d: number } | undefined;
       for (let i = 1; i < pts.length - 1; i++) {
         const d = Math.hypot(pts[i]!.x - world.x, pts[i]!.y - world.y);
         if (d <= radius && (!best || d < best.d)) best = { wire, idx: i, displayPts: pts, d };
       }
+      if (best) hits.push(best);
     }
-    return best;
+    return hits;
   };
 
   const beginCornerDrag = (wire: Wire, idx: number, displayPts: Vec2[]) => {
@@ -2848,24 +3039,104 @@ export function CircuitWorkbench() {
     };
   };
 
-  /** The id a press here would act on, in the precedence grabAt resolves
-   *  handles by: component, then the wire NODES (junction, free end), then the
-   *  bus label, then a bend vertex, then a plain segment. A touch tap selects
-   *  with it, so it has to agree with grabAt on what "the thing under here"
-   *  means. Corner-vs-segment goes through cornerBeatsSegment for the same reason. */
-  const handleIdAt = (world: Vec2): string | undefined => {
-    const hit = topComponentAt(world);
-    if (hit) return hit.id;
-    const jh = junctionAt(world);
-    if (jh) return jh.id;
-    const fh = freeEndAt(world);
-    if (fh) return fh.wire.id;
-    const bl = busLabelAt(world);
-    if (bl) return bl.id;
-    const corner = cornerAt(world);
-    const seg = wireAt(world);
-    if (corner && cornerBeatsSegment(asHit(corner), asHit(seg))) return corner.wire.id;
-    return seg?.wire.id;
+  /**
+   * Everything a press here could mean, in the order it means it: a
+   * zero-length wire's dot right under the press, then the parts (topmost
+   * first), then the wire handles, nearest first (rankHandles). The mouse
+   * press, the touch tap and click cycling all read this one list, so they
+   * agree on what "the thing under here" is.
+   */
+  const candidatesAt = (
+    world: Vec2,
+  ): { ids: string[]; components: Component[]; handles: Grab[] } => {
+    const wires = store.getState().activeCircuit().wires;
+    const attached = (jid: string) =>
+      wires
+        .filter(
+          (w) =>
+            (w.a.kind === 'junction' && w.a.junction === jid) ||
+            (w.b.kind === 'junction' && w.b.junction === jid),
+        )
+        .map((w) => w.id);
+    const routes = computeRoutes();
+    const zeroLength = (w: Wire) => {
+      const pts = routes.get(w.id);
+      return !!pts && pts.every((p) => p.x === pts[0]!.x && p.y === pts[0]!.y);
+    };
+    const handles: Grab[] = [];
+    const j = junctionAt(world);
+    if (j)
+      handles.push({
+        kind: 'junction',
+        id: j.id,
+        wireIds: attached(j.id),
+        d: Math.hypot(j.pos.x - world.x, j.pos.y - world.y),
+        junction: j,
+      });
+    const fe = freeEndAt(world);
+    if (fe) handles.push({ kind: 'freeEnd', id: fe.wire.id, wireIds: [fe.wire.id], ...fe });
+    const bl = busLabelHitAt(world);
+    if (bl) handles.push({ kind: 'busLabel', id: bl.wire.id, wireIds: [bl.wire.id], ...bl });
+    for (const c of cornerHitsAt(world))
+      handles.push({ kind: 'corner', id: c.wire.id, wireIds: [c.wire.id], ...c });
+    for (const s of wireHitsAt(world))
+      handles.push({
+        kind: zeroLength(s.wire) ? 'dot' : 'segment',
+        id: s.wire.id,
+        wireIds: [s.wire.id],
+        ...s,
+      });
+    const ranked = rankHandles(handles);
+    // The dot sits on two pins and inside a body's edge, so only a press
+    // right on it reaches it first; anywhere else the click cycle does.
+    const tight = WIRE_BODY_HIT_RADIUS / Math.max(viewportRef.current.zoom, 0.01);
+    const dots = ranked.filter((h) => h.kind === 'dot' && h.d <= tight).map((h) => h.id);
+    const components = componentsAt(world);
+    const ids = [...new Set([...dots, ...components.map((c) => c.id), ...ranked.map((h) => h.id)])];
+    return { ids, components, handles: ranked };
+  };
+
+  /** The id a plain press here selects when nothing is selected yet. */
+  const handleIdAt = (world: Vec2): string | undefined => candidatesAt(world).ids[0];
+
+  /** A zero-length wire's dot right under the press, which outranks the pins it sits on. */
+  const pressIsOnDot = (world: Vec2): boolean => {
+    const { ids, handles } = candidatesAt(world);
+    return handles.some((h) => h.kind === 'dot' && h.id === ids[0]);
+  };
+
+  /** A cycle belongs to one spot: the pointer leaving it, or any edit, ends it. */
+  const leaveCycleBeyond = (at: { clientX: number; clientY: number }, slop: number) => {
+    const cycle = clickCycleRef.current;
+    if (cycle && Math.hypot(at.clientX - cycle.at.x, at.clientY - cycle.at.y) > slop)
+      clickCycleRef.current = null;
+  };
+
+  /**
+   * A plain click or tap: the same spot again moves on to the next thing
+   * there. A mouse press has already selected by the time its click lands;
+   * a tap selects here (`picks`). Selection only, so no undo step.
+   */
+  const cycleClick = (world: Vec2, screen: Vec2, picks: boolean) => {
+    const st = store.getState();
+    const { ids } = candidatesAt(world);
+    const cycle = clickCycleRef.current;
+    const slop = picks ? TAP_CYCLE_SLOP_PX : CLICK_SLOP_PX;
+    let id: string | undefined;
+    if (cycle && continuesCycle(cycle, screen, slop, st.selection)) {
+      id = nextCandidate(ids, cycle.id);
+      if (id) st.setSelection(new Set([id]));
+    } else if (picks) {
+      id = keptCandidate(ids, st.selection) ?? ids[0];
+      st.setSelection(id ? new Set([id]) : new Set());
+    } else if (st.selection.size === 1) {
+      id = [...st.selection][0];
+    }
+    clickCycleRef.current = id && ids.includes(id) ? { at: screen, id } : null;
+    // The click changed the selection without a move, so the hover pick follows it here.
+    if (hoverItemRef.current !== null)
+      hoverItemRef.current = hoverPick(ids, store.getState().selection) ?? null;
+    draw();
   };
 
   /** The drawn border rects, or undefined when the board has no groups. */
@@ -2878,7 +3149,7 @@ export function CircuitWorkbench() {
     // The drawn routes, as the scene frames them, so a click meets the border on screen.
     const rects = groupRects(
       circuit,
-      (id) => geo.get(id)?.bounds,
+      groupMemberBounds(circuit, (id) => geo.get(id), theme),
       theme.gridSchematic,
       computeRoutes(),
     );
@@ -2906,7 +3177,7 @@ export function CircuitWorkbench() {
       {
         groups: circuit.groups,
         rects,
-        tol: MIN_HIT_RADIUS / viewportRef.current.zoom,
+        tol: handleRadius(MIN_HIT_RADIUS),
         nameBox: (group, rect) => {
           const name = oneLine(group.name);
           let width = name.length * theme.glyphText * 0.6;
@@ -2925,33 +3196,43 @@ export function CircuitWorkbench() {
     return id && rect ? { id, rect } : undefined;
   };
 
-  const topComponentAt = (world: Vec2): Component | undefined => {
+  const componentContains = (c: Component, world: Vec2): boolean => {
     const st = store.getState();
     const theme = themeRef.current!;
-    const components = st.activeCircuit().components;
-    for (let i = components.length - 1; i >= 0; i--) {
-      const c = components[i]!;
-      const def = c.defId ? st.chipLib.get(c.defId) : undefined;
-      const geo = symbolBounds(c, theme, def);
-      if (!rectContains(geo.bounds, world)) continue;
-      if (!GATE_SHAPE_KINDS.has(c.kind)) return c;
-      const params = (c.params as Record<string, ParamValue>) ?? {};
-      const input = { kind: c.kind, params, pins: primitivePins(c.kind, params) };
-      if (isBareBubble(input)) return c; // 2G square marker, bbox is already tight
-      const layout = gateLayout(c.kind as GateKind, input, theme);
-      const placement = { pos: c.pos, rot: c.rot, mirror: c.mirror };
-      const localPt = worldToLocal(world, layout.bounds, placement);
-      // Inside the bbox but outside the actual curve (e.g. an AND gate's
-      // rounded corner gap): keep looking, don't claim the click -- it falls
-      // through to whatever's actually drawn there (usually a wire).
-      if (gateContainsLocalPoint(layout, localPt, layout.bubble)) return c;
-    }
+    const def = c.defId ? st.chipLib.get(c.defId) : undefined;
+    const geo = symbolBounds(c, theme, def);
+    if (!rectContains(geo.bounds, world)) return false;
+    if (!GATE_SHAPE_KINDS.has(c.kind)) return true;
+    const params = (c.params as Record<string, ParamValue>) ?? {};
+    const input = { kind: c.kind, params, pins: primitivePins(c.kind, params) };
+    if (isBareBubble(input)) return true; // 2G square marker, bbox is already tight
+    const layout = gateLayout(c.kind as GateKind, input, theme);
+    const placement = { pos: c.pos, rot: c.rot, mirror: c.mirror };
+    const localPt = worldToLocal(world, layout.bounds, placement);
+    // Inside the bbox but outside the actual curve (e.g. an AND gate's
+    // rounded corner gap): keep looking, don't claim the click -- it falls
+    // through to whatever's actually drawn there (usually a wire).
+    return gateContainsLocalPoint(layout, localPt, layout.bubble);
+  };
+
+  const topComponentAt = (world: Vec2): Component | undefined => {
+    const components = store.getState().activeCircuit().components;
+    for (let i = components.length - 1; i >= 0; i--)
+      if (componentContains(components[i]!, world)) return components[i];
     return undefined;
   };
 
+  /** Every part under the point, topmost first. */
+  const componentsAt = (world: Vec2): Component[] =>
+    store
+      .getState()
+      .activeCircuit()
+      .components.filter((c) => componentContains(c, world))
+      .reverse();
+
   const junctionAt = (world: Vec2): Junction | undefined => {
     const st = store.getState();
-    const radius = MIN_HIT_RADIUS / viewportRef.current.zoom;
+    const radius = handleRadius(MIN_HIT_RADIUS);
     let best: { j: Junction; d: number } | undefined;
     for (const j of st.activeCircuit().junctions) {
       const d = Math.hypot(j.pos.x - world.x, j.pos.y - world.y);
@@ -2964,9 +3245,9 @@ export function CircuitWorkbench() {
   // no hit-test existed for these at all before, so a free end could never
   // be dragged; the hollow marker (editorScene.ts) had to be reconnected by
   // redrawing a whole new wire onto it instead.
-  const freeEndAt = (world: Vec2): { wire: Wire; end: 'a' | 'b' } | undefined => {
+  const freeEndAt = (world: Vec2): { wire: Wire; end: 'a' | 'b'; d: number } | undefined => {
     const st = store.getState();
-    const radius = MIN_HIT_RADIUS / viewportRef.current.zoom;
+    const radius = handleRadius(MIN_HIT_RADIUS);
     let best: { wire: Wire; end: 'a' | 'b'; d: number } | undefined;
     for (const w of st.activeCircuit().wires) {
       for (const end of ['a', 'b'] as const) {
@@ -2982,24 +3263,30 @@ export function CircuitWorkbench() {
   // A bus wire's own width badge, grabbable by either the slash or the number.
   // Only wires that actually draw one are candidates, so a 1-bit wire has no
   // invisible target sitting on it.
-  const busLabelAt = (world: Vec2): Wire | undefined => {
+  const busLabelHitAt = (world: Vec2): { wire: Wire; d: number } | undefined => {
     const st = store.getState();
     const circuit = st.activeCircuit();
     const theme = themeRef.current!;
-    const radius = MIN_HIT_RADIUS / viewportRef.current.zoom;
+    const radius = handleRadius(MIN_HIT_RADIUS);
     const routes = computeRoutes();
     const display = wireDisplayInfo(circuit, st.chipLib);
     let best: { wire: Wire; d: number } | undefined;
+    const marked = busMarkedWires(
+      circuit.wires,
+      (id) => routes.get(id),
+      (w) => (display.get(w.id)?.width ?? 1) > 1,
+      theme.gridSchematic,
+    );
     for (const wire of circuit.wires) {
       const pts = routes.get(wire.id);
       if (!pts || pts.length < 2) continue;
-      if ((display.get(wire.id)?.width ?? 1) <= 1) continue;
+      if (!marked.has(wire.id)) continue;
       for (const p of busLabelHitPoints(pts, wire.busLabelT, theme.gridSchematic)) {
         const d = Math.hypot(p.x - world.x, p.y - world.y);
         if (d <= radius && (!best || d < best.d)) best = { wire, d };
       }
     }
-    return best?.wire;
+    return best;
   };
 
   // Direction of the pin a wire end attaches to, when resolvable (used to
@@ -3903,8 +4190,6 @@ export function CircuitWorkbench() {
   // Long press = the precise/alternate variant of a tap. Its one job today is
   // the parameter overlay, which the mouse reaches by double-clicking.
   const onLongPress = (clientX: number, clientY: number) => {
-    if (viewOnlyRef.current || lessonLockRef.current || playLockRef.current || mode === 'bubble')
-      return;
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     const world = screenToWorld(viewportRef.current, {
@@ -3912,6 +4197,20 @@ export function CircuitWorkbench() {
       y: clientY - rect.top,
     });
     const c = topComponentAt(world);
+    const locked: BlockedReason | null = playLockRef.current
+      ? 'lesson-play'
+      : lessonLockRef.current
+        ? 'lesson-edit'
+        : viewOnlyRef.current
+          ? 'view-only'
+          : mode === 'bubble'
+            ? 'bubble-edit'
+            : null;
+    if (locked) {
+      // A hold on empty board is only a pan that paused, not a refused edit.
+      if (c) reportBlocked(locked, [c.id]);
+      return;
+    }
     if (c) store.getState().setSelection(new Set([c.id]));
     openParamsAt(clientX, clientY, false);
   };
@@ -3926,8 +4225,7 @@ export function CircuitWorkbench() {
    *  half grid squares -- at every zoom, so a press well beside a pin still
    *  wired to it, and zooming in only made the swallowed area larger. */
   const hitScale = (t: { presentation: boolean }): number => {
-    const px =
-      (coarseRef.current ? TOUCH_HIT_RADIUS : LOOSE_HIT_RADIUS) * (t.presentation ? 1.4 : 1);
+    const px = loosePinRadius(coarseRef.current) * (t.presentation ? 1.4 : 1);
     return px / LOOSE_HIT_RADIUS / Math.max(viewportRef.current.zoom, 0.01);
   };
 
@@ -4041,6 +4339,7 @@ export function CircuitWorkbench() {
   useBackLayer(coarse && styleEdit ? () => setStyleEdit(null) : null);
   useBackLayer(coarse && clockEdit ? () => setClockEdit(null) : null);
   useBackLayer(coarse && patternEdit ? () => setPatternEdit(null) : null);
+  useBackLayer(coarse && renaming ? () => setRenaming(null) : null);
 
   /** Abandon whatever gesture is half-finished: a wire being drawn, a lasso,
    *  a cut, a suggestion, a duplicate ghost. Shared by Esc and by a press
@@ -4098,6 +4397,9 @@ export function CircuitWorkbench() {
   }, [powered]);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    keepRenameFocusRef.current = false;
+    grabPressRef.current = null;
+    leaveCycleBeyond(e, e.pointerType === 'touch' ? TAP_CYCLE_SLOP_PX : CLICK_SLOP_PX);
     store.getState().clearTransientError();
     // A press elsewhere on the canvas is done picking, as with any popover.
     if (styleEditRef.current) commitStyleEdit();
@@ -4285,7 +4587,7 @@ export function CircuitWorkbench() {
 
     if (tool.kind === 'place') {
       // Placing into a running sim would edit the board out from under it.
-      if (powered) return reportBlocked('powered-place');
+      if (powered) return refuseTool('powered-place');
       // Insert-on-wire: dropping a 1-in/1-out primitive onto a wire splices it
       // in (Alt suppresses). Multi-pin/chip placements never auto-splice.
       // `rot: 'auto'` picks the nearest cardinal direction along the wire's
@@ -4313,7 +4615,7 @@ export function CircuitWorkbench() {
         endPlacement(e);
         return;
       }
-      st.place(
+      const placedId = st.place(
         tool.componentKind,
         e.pointerType === 'touch' ? originCentredOn(world, tool) : world,
         grid,
@@ -4324,15 +4626,28 @@ export function CircuitWorkbench() {
         groupForDropAt(world),
       );
       endPlacement(e);
+      // A net label without a name joins nothing, so naming it is the next step.
+      const placed = placedId
+        ? store
+            .getState()
+            .activeCircuit()
+            .components.find((c) => c.id === placedId)
+        : undefined;
+      if (placed?.kind === 'netlabel') {
+        // The press placed it; held on, its long press would reopen the field over the name.
+        window.clearTimeout(longPressTimer.current);
+        keepRenameFocusRef.current = true;
+        openRenameFor(placed);
+      }
       return;
     }
     if (tool.kind === 'junction') {
-      if (powered) return reportBlocked('powered-wire');
+      if (powered) return refuseTool('powered-wire');
       st.addJunction(world, grid, resolveWireEnd);
       return;
     }
     if (tool.kind === 'cut') {
-      if (powered) return reportBlocked('powered-wire');
+      if (powered) return refuseTool('powered-wire');
       cutRef.current = { path: [world], flagged: new Set() };
       (e.target as Element).setPointerCapture(e.pointerId);
       return;
@@ -4340,7 +4655,18 @@ export function CircuitWorkbench() {
     const circuit = st.activeCircuit();
     const targets = collectPinTargets(circuit.components, circuit.wires, theme, st.chipLib);
     const from = wiringRef.current;
-    if (from && e.ctrlKey) {
+    // Output pins are always free, so without this a wire or part under one
+    // could never be clicked into a selection cycle.
+    const backOnStart =
+      !!from &&
+      tool.kind === 'select' &&
+      e.pointerType !== 'touch' &&
+      wireBendsRef.current.length === 0 &&
+      tapsWireStart(from, targets, world, grid, hitScale(theme));
+    const screen = { x: e.clientX, y: e.clientY };
+    const cycling =
+      backOnStart || continuesCycle(clickCycleRef.current, screen, CLICK_SLOP_PX, st.selection);
+    if (from && (e.ctrlKey || backOnStart)) {
       // Ctrl held means "toggle selection," unambiguously (same precedent as
       // the pinHit guard below) -- a leftover pending wire must not swallow
       // the click into wire-completion logic. Discard it silently (like Esc
@@ -4494,7 +4820,7 @@ export function CircuitWorkbench() {
       // Belt and braces with the tool reset in powerOn: a wire started while
       // the sim owns the board could never commit, and would strand a ghost
       // that only Esc clears, which a phone has not got.
-      if (powered) return reportBlocked('powered-wire');
+      if (powered) return refuseTool('powered-wire');
       const pin = nearestFree(targets, world, hitScale(theme));
       if (pin) {
         setWiringStart(pin);
@@ -4537,7 +4863,7 @@ export function CircuitWorkbench() {
     // sim owns the board this path turned "tap the switch to drive it" into
     // "start a wire from its output" -- a wire that could never commit.
     let pinHit =
-      e.ctrlKey || powered
+      e.ctrlKey || powered || cycling || pressIsOnDot(world)
         ? undefined
         : nearestFree(targets, world, hitScale(theme), MIN_HIT_RADIUS);
     // A bare marker's whole 2G body sits inside its pins' loose radius, so a
@@ -4573,7 +4899,10 @@ export function CircuitWorkbench() {
       setHoverPin(pinHit.worldPos);
       return;
     }
-    if (grabAt(world, e.pointerId, e.target as Element, e) !== 'none') return;
+    if (grabAt(world, e.pointerId, e.target as Element, e) !== 'none') {
+      if (!e.ctrlKey) grabPressRef.current = screen;
+      return;
+    }
     // Empty canvas: a drag lasso-selects (decision-8), Shift+drag pans, the
     // trackpad's binding with no middle button (P2.4).
     if (e.shiftKey) {
@@ -4592,13 +4921,11 @@ export function CircuitWorkbench() {
 
   /** A touch hold under the select tool picks up what the finger is on, ends
    *  the pan it started as, and says so by a buzz and the selection box.
-   *  Powered keeps the plain long press, since nothing may move then. */
+   *  Powered lifts too: a move keeps the topology, as on desktop. */
   const liftHold = (): boolean => {
     const hold = holdRef.current;
     if (
       !hold ||
-      // Read now, not from the render the hold began in: power may have come on since.
-      store.getState().powered ||
       store.getState().tool.kind !== 'select' ||
       wiringRef.current ||
       smartConnectRef.current ||
@@ -4631,25 +4958,12 @@ export function CircuitWorkbench() {
     keys: { ctrlKey: boolean; altKey: boolean },
   ): 'grabbed' | 'none' => {
     const st = store.getState();
-    const hit = topComponentAt(world);
-    // B3a: junction and free-end (the NODES) win before any wire geometry --
-    // a junction sits on every route it joins, and an avoidance elbow can land
-    // within a corner's fat radius of a node, so corner-before-node grabbed
-    // the wire and left the node behind. Corner vs plain segment is no longer
-    // a fixed order: cornerBeatsSegment keeps the bend winning on its own
-    // wire and compares distance across wires.
-    const jh = hit ? undefined : junctionAt(world);
-    const fh = hit || jh ? undefined : freeEndAt(world);
-    // The badge sits offset off the wire, so it rarely competes with the line
-    // itself -- but where it does, grabbing the label must beat reshaping the
-    // wire under it.
-    const bl = hit || jh || fh ? undefined : busLabelAt(world);
-    const cornerCand = hit || jh || fh || bl ? undefined : cornerAt(world);
-    const segCand = hit || jh || fh || bl ? undefined : wireAt(world);
-    const takeCorner = cornerBeatsSegment(asHit(cornerCand), asHit(segCand));
-    const corner = takeCorner ? cornerCand : undefined;
-    const wh = takeCorner ? undefined : segCand;
-    const hitId = hit?.id ?? corner?.wire.id ?? jh?.id ?? fh?.wire.id ?? wh?.wire.id ?? bl?.id;
+    // B3a and nearest-wins live in candidatesAt/rankHandles. A selected
+    // candidate keeps the press, so a selected wire under a body stays
+    // grabbable; Ctrl toggles what a fresh press would pick.
+    const cands = candidatesAt(world);
+    const hitId =
+      (keys.ctrlKey ? undefined : keptCandidate(cands.ids, st.selection)) ?? cands.ids[0];
     if (hitId) {
       if (keys.ctrlKey) {
         // Ctrl+click toggles membership without starting a drag (decision-8).
@@ -4670,41 +4984,52 @@ export function CircuitWorkbench() {
       }
       const sel = st.selection.has(hitId) ? st.selection : new Set([hitId]);
       st.setSelection(sel);
-      if (hit) {
+      const handle = cands.components.some((c) => c.id === hitId)
+        ? undefined
+        : cands.handles.find((h) => h.id === hitId);
+      if (!handle) {
         dragRef.current = { ids: sel, last: world, dx: 0, dy: 0, detach: keys.altKey };
         target.setPointerCapture(pointerId);
-      } else if (corner) {
-        beginCornerDrag(corner.wire, corner.idx, corner.displayPts);
+      } else if (handle.kind === 'corner') {
+        beginCornerDrag(handle.wire, handle.idx, handle.displayPts);
         target.setPointerCapture(pointerId);
-      } else if (jh) {
+      } else if (handle.kind === 'junction') {
         // Junctions aren't components; reuse the drag machinery (moveSelection
         // already translates selected junction positions too). Detach doesn't
         // apply -- a dragged junction just moves, wires follow it live.
         dragRef.current = { ids: sel, last: world, dx: 0, dy: 0, detach: false };
         target.setPointerCapture(pointerId);
-      } else if (fh) {
+      } else if (handle.kind === 'freeEnd') {
         // Dragging a wire end is the one wiring gesture still reachable while
         // powered, and releasing it on a pin would re-attach the wire: a real
         // topology change, which used to drop power without warning. Refuse the
         // gesture instead, so wiring never powers the board off behind you.
-        if (powered) {
-          reportBlocked('powered-wire', [fh.wire.id]);
+        // Read now: a touch hold lifts from a timer, after a render that may predate power.
+        if (st.powered) {
+          reportBlocked('powered-wire', [handle.wire.id]);
           return 'grabbed';
         }
-        const endPos = fh.wire[fh.end];
+        const endPos = handle.wire[handle.end];
         freeEndDragRef.current = {
-          wireId: fh.wire.id,
-          end: fh.end,
+          wireId: handle.wire.id,
+          end: handle.end,
           pos: endPos.kind === 'free' ? { ...endPos.pos } : { ...world },
           moved: false,
         };
         target.setPointerCapture(pointerId);
-      } else if (bl) {
-        busLabelDragRef.current = { wireId: bl.id, t: bl.busLabelT ?? 0.5, moved: false };
+      } else if (handle.kind === 'busLabel') {
+        busLabelDragRef.current = {
+          wireId: handle.wire.id,
+          t: handle.wire.busLabelT ?? 0.5,
+          moved: false,
+        };
         target.setPointerCapture(pointerId);
-      } else if (wh) {
-        beginWireDrag(wh.wire, wh.seg, world);
+      } else if (handle.kind === 'segment') {
+        beginWireDrag(handle.wire, handle.seg, world);
         target.setPointerCapture(pointerId);
+      } else {
+        // A dot has no segment to slide; it is selected for Delete only.
+        draw();
       }
       return 'grabbed';
     }
@@ -4727,6 +5052,8 @@ export function CircuitWorkbench() {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    // A finger slides within a tap; only a mouse leaving the spot ends a cycle here.
+    if (e.pointerType !== 'touch') leaveCycleBeyond(e, CLICK_SLOP_PX);
     if (e.pointerType === 'touch') {
       const intent = reduceGesture(gestureRef.current, {
         kind: 'move',
@@ -4900,10 +5227,8 @@ export function CircuitWorkbench() {
     }
     if (tool.kind === 'select') {
       // Track the hovered item so Del/R/M can act on it without a selection.
-      // Junction before wire (matching onPointerDown): a junction always sits
-      // on its wires' routes, so wire-first made Ctrl+X on a dot unreachable.
-      hoverItemRef.current =
-        topComponentAt(world)?.id ?? junctionAt(world)?.id ?? wireAt(world)?.wire.id ?? null;
+      // The press's own candidate order, so hover and click never disagree.
+      hoverItemRef.current = hoverPick(candidatesAt(world).ids, store.getState().selection) ?? null;
       // Hover is a ref, so nothing repaints on its own: the peer-label
       // highlight needs an explicit draw, but only when the hovered LABEL
       // actually changes -- redrawing on every mouse move would be a
@@ -4926,19 +5251,11 @@ export function CircuitWorkbench() {
       if (st.waveformOpen && st.powered && activeTab.kind === 'board') {
         const hitWire = wireAt(world)?.wire;
         let trackPath: string | null = null;
-        if (hitWire) {
-          const end = [hitWire.a, hitWire.b].find((x) => x.kind === 'pin');
-          const net = end && end.kind === 'pin' ? st.netOfPin(end.component, end.pin) : undefined;
-          if (net !== undefined) {
-            for (const c of st.board.components) {
-              const pin = TRACK_PIN[c.kind];
-              if (pin && st.netOfPin(c.id, pin) === net) {
-                trackPath = `main/${c.label || c.id}`;
-                break;
-              }
-            }
-          }
-        }
+        const compiled = st.simCompiled();
+        const read = hitWire && wireDisplayInfo(st.board, st.chipLib).get(hitWire.id)?.readPin;
+        const net = read ? st.netOfPin(read.component, read.pin) : undefined;
+        if (compiled && net !== undefined)
+          trackPath = trackPathOfNet(st.board, compiled, net) ?? null;
         st.setHoverTrack(trackPath);
       }
     }
@@ -5063,7 +5380,9 @@ export function CircuitWorkbench() {
       const dx = Math.round(drag.dx / grid) * grid;
       const dy = Math.round(drag.dy / grid) * grid;
       const sel = drag.ids;
-      const detach = drag.detach;
+      // Powered, a drag only moves: detaching or splicing would rewire the running board.
+      const live = store.getState().powered;
+      const detach = drag.detach && !live;
       dragRef.current = null;
       if (dx || dy) {
         if (detach) {
@@ -5080,7 +5399,7 @@ export function CircuitWorkbench() {
             }
           }
           st.moveSelectionDetached(dx, dy, ends);
-        } else if (!trySpliceOnDrag(sel, dx, dy)) {
+        } else if (live || !trySpliceOnDrag(sel, dx, dy)) {
           // Bug B: dragging an existing unwired 1-in/1-out component onto a
           // wire splices it in, one undo step, in place of a plain move.
           store.getState().moveSelection(dx, dy, resolveWireEnd, componentPins);
@@ -5165,13 +5484,19 @@ export function CircuitWorkbench() {
     // starting a selection drag -- so tapping is the only way to pick the
     // handle that a subsequent drag moves. It selects any handle, not just a
     // component: tapping a wire used to clear the selection, which left no way
-    // to pick one up at all. Powered locks editing, so a touch tap there only drives inputs.
-    const tapSelects =
-      viewOnlyRef.current || (coarseRef.current && !powered && !playLockRef.current);
+    // to pick one up at all. Powered still selects (moving is allowed then), and
+    // a tapped switch also drives below.
+    const tapSelects = viewOnlyRef.current || (coarseRef.current && !playLockRef.current);
+    const screen = { x: e.clientX, y: e.clientY };
     if (tapSelects && !panMovedRef.current) {
-      const id = handleIdAt(world);
-      store.getState().setSelection(id ? new Set([id]) : new Set());
-      draw();
+      cycleClick(world, screen, true);
+    } else if (!coarseRef.current) {
+      const press = grabPressRef.current;
+      grabPressRef.current = null;
+      // detail 2 is a double click, which opens the editor rather than cycling.
+      const sameSpot =
+        !!press && Math.hypot(press.x - screen.x, press.y - screen.y) <= CLICK_SLOP_PX;
+      if (sameSpot && e.detail <= 1 && !e.ctrlKey && !e.metaKey) cycleClick(world, screen, false);
     }
     if (!powered) return;
     if (c && c.kind === 'toggle') {
@@ -5561,25 +5886,40 @@ export function CircuitWorkbench() {
     }
     // A netlabel's name IS its function (same text joins nets), and it has no
     // width of its own to edit, so it keeps the plain rename overlay.
-    const renameKinds = new Set(['netlabel']);
-    if (powered && renameKinds.has(c.kind)) {
+    if (c.kind === 'netlabel') openRenameFor(c);
+  };
+
+  /** Opens the inline rename field on a net label, at the glyph. Shared by
+   *  double-click, placement, Enter/F2 and Edit > Rename. Powered, a warning
+   *  callout opens there instead and takes focus: the reason stays beside the
+   *  label every time, and the keys typed next land in it, not on the board. */
+  const openRenameFor = (c: Component) => {
+    if (mode === 'bubble' || viewOnlyRef.current || lessonLockRef.current) return;
+    if (playLockRef.current) {
+      reportBlocked('lesson-play', [c.id]);
+      return;
+    }
+    const open = renamingRef.current;
+    if (open && !open.refused && open.id === c.id && !powered) return;
+    if (open && !open.refused && open.id !== c.id)
+      store.getState().renameComponent(open.id, open.value);
+    const theme = themeRef.current!;
+    const def = c.defId ? store.getState().chipLib.get(c.defId) : undefined;
+    const bounds = symbolBounds(c, theme, def).bounds;
+    const screen = worldToScreen(viewportRef.current, { x: bounds.x, y: bounds.y });
+    if (powered) {
       // A netlabel's name IS its connectivity, and any label feeds the compiled
       // net paths the value readouts resolve through, so a rename needs the
       // recompile a power cycle brings.
-      reportBlocked('powered-rename', [c.id]);
+      // The callout is the refusal: a toast saying the same would be a second copy.
+      reportBlocked('powered-rename', [c.id], false);
+      setRenaming({ id: c.id, screen, value: blockedText('powered-rename'), refused: true });
       return;
     }
-    if (renameKinds.has(c.kind)) {
-      // Ports aren't chip instances, so double-click is free for an
-      // inline rename here (chip instances keep "open internals" below).
-      const theme = themeRef.current!;
-      const def = c.defId ? store.getState().chipLib.get(c.defId) : undefined;
-      const bounds = symbolBounds(c, theme, def).bounds;
-      const screen = worldToScreen(viewportRef.current, { x: bounds.x, y: bounds.y });
-      setRenaming({ id: c.id, screen, value: c.label ?? '' });
-      return;
-    }
+    setRenaming({ id: c.id, screen, value: c.label ?? '' });
   };
+  const openRenameForRef = useRef(openRenameFor);
+  openRenameForRef.current = openRenameFor;
 
   // Maps the overlay's own flat fields back onto the per-kind param shape
   // pinViewGroupsFor expects, so its group list reflects arity/width/size
@@ -5609,9 +5949,16 @@ export function CircuitWorkbench() {
   // or when the shared descriptor-key intersection actually contains it.
   // Rendered by BOTH layouts (the view-only branch and the editor), because a
   // refusal has to answer wherever the board is shown.
+  // A phone's toolbar scrolls sideways, so an error at its end would be off-screen.
+  const errorOnBoard = compact ? error : null;
   const blockedNotice =
-    notice || tidying ? (
+    notice || tidying || errorOnBoard ? (
       <div className="circuit-notices">
+        {errorOnBoard && (
+          <div className="circuit-notice" role="alert">
+            {errorOnBoard}
+          </div>
+        )}
         {tidying && (
           <div className="circuit-busy" role="status">
             <span>Tidying wiring...</span>
@@ -6049,6 +6396,36 @@ export function CircuitWorkbench() {
     }
   }, [paramEdit?.id]);
 
+  // At the glyph, but never past the canvas edge: a label near the right edge
+  // of a phone pushed the field out and scrolled the workbench sideways. Written
+  // to the element on every render and every resize, never into state: a clamp
+  // run once per open was undone by any later write of the glyph position.
+  const fitRenameField = () => {
+    const input = renameInputRef.current;
+    const open = renamingRef.current;
+    const canvas = canvasRef.current;
+    if (!input || !open || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const { x, y } = clampIntoCanvas(
+      open.screen,
+      { w: input.offsetWidth, h: input.offsetHeight },
+      { w: rect.width, h: rect.height },
+    );
+    input.style.left = `${x}px`;
+    input.style.top = `${y}px`;
+  };
+  useLayoutEffect(fitRenameField);
+  const renameFieldOpen = renaming !== null;
+  useEffect(() => {
+    const input = renameInputRef.current;
+    const canvas = canvasRef.current;
+    if (!renameFieldOpen || !input || !canvas) return;
+    const observer = new ResizeObserver(() => fitRenameField());
+    observer.observe(canvas);
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [renameFieldOpen, renaming?.id, renaming?.refused]);
+
   useLayoutEffect(() => {
     if (!clockEdit || !clockEditBoxRef.current || !canvasRef.current) return;
     const popupRect = clockEditBoxRef.current.getBoundingClientRect();
@@ -6116,6 +6493,7 @@ export function CircuitWorkbench() {
       (c) => (c.kind === 'buf' || c.kind === 'not') && Number(c.params?.['width'] ?? 1) <= 1,
     );
     const groupedSelected = selected.some((c) => c.group);
+    const renameTarget = soleSelectedNetLabel(st().activeCircuit(), selection);
     const selectedWire = st()
       .activeCircuit()
       .wires.find((w) => selection.has(w.id));
@@ -6123,6 +6501,30 @@ export function CircuitWorkbench() {
     const styleGroupId = selectedGroups.size === 1 ? [...selectedGroups][0] : undefined;
     const styleBlocked = mode === 'bubble' || viewOnly;
     const subExprsApply = activeTab.kind === 'board' && hasSubExpressions(st().board, st().chipLib);
+    const newBreadboardItem: MenuCommand = {
+      id: 'newBreadboard',
+      label: 'New breadboard from this schematic',
+      disabled: activeTab.kind !== 'board' || lessonOpen,
+      run: () => {
+        const bb = useBreadboardStore.getState();
+        bb.requestDiscard('Start a new breadboard', () => {
+          const cs = st();
+          const name = bb.schematicFileName ?? boardFileName(cs.board);
+          useBreadboardStore.getState().newFromSchematic(cs.board, cs.chipLib, name);
+        });
+      },
+    };
+    const breadboardBar = breadboardMenu(
+      { open: bbOpen, front: bbFront, powered: bbPowered, lessonActive: lessonOpen },
+      {
+        update: () => {
+          useBreadboardStore.getState().setFront(true);
+          runUpdate();
+        },
+        show: (front) => useBreadboardStore.getState().setFront(front),
+        close: closeBreadboard,
+      },
+    );
     return [
       {
         // Only the two commands that need the canvas: Import lands at the
@@ -6138,8 +6540,10 @@ export function CircuitWorkbench() {
             disabled: buildBlocked !== undefined,
             run: () => setBuilding({}),
           },
+          ...(BREADBOARD_ENABLED ? [newBreadboardItem] : []),
         ],
       },
+      ...(BREADBOARD_ENABLED ? [breadboardBar] : []),
       {
         id: 'edit',
         items: [
@@ -6189,6 +6593,16 @@ export function CircuitWorkbench() {
           // anyone not already holding the shortcut list -- and unreachable
           // entirely by finger. They run the same handlers the keys do, so the
           // action bar can render these commands rather than grow a copy.
+          {
+            id: 'rename',
+            label: 'Rename',
+            shortcut: SHORTCUTS.rename,
+            // Left enabled while powered, so the refusal can say why beside the label.
+            disabled: !renameTarget,
+            run: () => {
+              if (renameTarget) openRenameForRef.current(renameTarget);
+            },
+          },
           {
             id: 'duplicate',
             label: 'Duplicate',
@@ -6248,7 +6662,13 @@ export function CircuitWorkbench() {
             label: 'Ungroup',
             shortcut: SHORTCUTS.ungroup,
             disabled: !groupedSelected,
-            run: () => st().ungroupSelection(),
+            run: () => requestUngroupRef.current(),
+          },
+          {
+            id: 'updateFromDiagram',
+            label: 'Update from diagram',
+            disabled: activeTab.kind !== 'board' || !fsmUpdatable,
+            run: () => fsmUpdatable && updateFromDiagramRef.current(fsmUpdatable),
           },
           {
             id: 'wireColour',
@@ -6446,6 +6866,10 @@ export function CircuitWorkbench() {
     tidying,
     challengeChecking,
     lessonOpen,
+    bbOpen,
+    bbFront,
+    bbPowered,
+    fsmUpdatable,
   ]);
   const lockedMenus = useMemo(
     () =>
@@ -6453,8 +6877,17 @@ export function CircuitWorkbench() {
         ? lockMenusForLessonEditor(circuitMenus)
         : lessonPlaying
           ? lockMenusForLessonRunner(circuitMenus)
-          : circuitMenus,
-    [editingLesson, lessonPlaying, circuitMenus],
+          : bbFront
+            ? menusWhileBreadboardFront(circuitMenus, {
+                undo: () => useBreadboardStore.getState().undo(),
+                redo: () => useBreadboardStore.getState().redo(),
+                delete: () => useBreadboardStore.getState().deleteSelection(),
+                canUndo: bbCanUndo,
+                canRedo: bbCanRedo,
+                canDelete: bbHasSelection,
+              })
+            : circuitMenus,
+    [editingLesson, lessonPlaying, circuitMenus, bbFront, bbCanUndo, bbCanRedo, bbHasSelection],
   );
   useContributeMenus('circuit', lockedMenus);
 
@@ -6466,7 +6899,64 @@ export function CircuitWorkbench() {
           .components.find((c) => selection.has(c.id))
       : undefined;
 
-  if (viewOnly)
+  const tabStrip =
+    tabs.length + (bbOpen ? 1 : 0) > 1 ? (
+      <div className="circuit-tabs">
+        {tabs.map((t) => (
+          <span
+            key={t.id}
+            className={`circuit-tab${t.id === activeTabId && !bbFront ? ' circuit-tab--active' : ''}`}
+          >
+            <button
+              type="button"
+              className="circuit-tab__label"
+              onClick={() => {
+                useBreadboardStore.getState().setFront(false);
+                store.getState().setActiveTab(t.id);
+              }}
+            >
+              {t.kind === 'board' ? store.getState().board.name || 'Board' : t.breadcrumb}
+            </button>
+            {t.kind === 'def' && (
+              <button
+                type="button"
+                className="circuit-tab__close"
+                title="Close tab"
+                onClick={() => store.getState().closeTab(t.id)}
+              >
+                ×
+              </button>
+            )}
+          </span>
+        ))}
+        {bbOpen && (
+          <span
+            className={`circuit-tab${bbFront ? ' circuit-tab--active' : ''}${lessonActive ? ' circuit-tab--disabled' : ''}`}
+          >
+            <button
+              type="button"
+              className="circuit-tab__label"
+              disabled={lessonActive}
+              title={lessonActive ? 'Close the lesson to open the breadboard' : undefined}
+              onClick={() => useBreadboardStore.getState().setFront(true)}
+            >
+              {bbTabLabel}
+              {bbDirty ? ' *' : ''}
+            </button>
+            <button
+              type="button"
+              className="circuit-tab__close"
+              title="Close the breadboard"
+              onClick={closeBreadboard}
+            >
+              ×
+            </button>
+          </span>
+        )}
+      </div>
+    ) : null;
+
+  if (viewOnly && !bbFront)
     return (
       <div className="circuit-editor circuit-editor--view-only">
         <div className="circuit-toolbar">
@@ -6524,7 +7014,7 @@ export function CircuitWorkbench() {
               onPointerLeave={onCanvasPointerLeave}
               onClick={onCanvasClick}
             />
-            {error && <div className="circuit-error">{error}</div>}
+            {error && !errorOnBoard && <div className="circuit-error">{error}</div>}
             {blockedNotice}
           </div>
           <LessonPanel />
@@ -6541,7 +7031,9 @@ export function CircuitWorkbench() {
     );
 
   return (
-    <div className={`circuit-editor${editingLesson ? ' circuit-editor--lesson-edit' : ''}`}>
+    <div
+      className={`circuit-editor${editingLesson ? ' circuit-editor--lesson-edit' : ''}${bbFront ? ' circuit-editor--breadboard' : ''}`}
+    >
       <div className="circuit-toolbar" ref={toolbarRef}>
         {mode === 'bubble' && (
           <>
@@ -6791,46 +7283,24 @@ export function CircuitWorkbench() {
               </ToolBtn>
               <ToolBtn
                 icon="step"
+                quick
                 disabled={!canStep}
-                title={
-                  canStep || running || !powered ? `${GATE_STEP_TIP}${key('.')}` : SETTLED_TEXT
-                }
+                title={gateStepTitle}
                 onClick={() => store.getState().gateStep()}
               >
                 Gate step
               </ToolBtn>
               <ToolBtn
                 icon="settle"
+                quick
                 disabled={!canSettle}
-                title={
-                  canSettle || running || !powered ? SETTLE_TIP : 'Settled: nothing is pending'
-                }
+                title={settleTitle}
                 onClick={() => store.getState().settle()}
               >
                 Settle
               </ToolBtn>
-              <span
-                className="sim-status"
-                title={
-                  powered && oscillation?.length
-                    ? `Loop through ${oscillation.join(', ')}`
-                    : undefined
-                }
-              >
-                {powered
-                  ? running
-                    ? oscillation
-                      ? 'running, oscillating'
-                      : runBehind
-                        ? 'running, behind'
-                        : 'running'
-                    : gateRunShown
-                      ? `${gateStatus}${oscillation ? ', oscillating' : ''}`
-                      : oscillation
-                        ? 'oscillating: press Run'
-                        : (gateStatus ?? 'settled, paused')
-                  : 'off'}
-                {simTime !== null && !gateRunShown && ` · t = ${formatTimePs(simTime)}`}
+              <span className="sim-status" title={simStatusTitle}>
+                {simStatus}
               </span>
               <div className="tool-split" ref={speedMenu.anchorRef}>
                 <ToolBtn
@@ -6925,37 +7395,18 @@ export function CircuitWorkbench() {
             </div>
           </>
         )}
-        {error && <span className="circuit-error">{error}</span>}
+        {error && !errorOnBoard && <span className="circuit-error">{error}</span>}
       </div>
 
-      {tabs.length > 1 && (
-        <div className="circuit-tabs">
-          {tabs.map((t) => (
-            <span
-              key={t.id}
-              className={`circuit-tab${t.id === activeTabId ? ' circuit-tab--active' : ''}`}
-            >
-              <button
-                type="button"
-                className="circuit-tab__label"
-                onClick={() => store.getState().setActiveTab(t.id)}
-              >
-                {t.kind === 'board' ? store.getState().board.name || 'Board' : t.breadcrumb}
-              </button>
-              {t.kind === 'def' && (
-                <button
-                  type="button"
-                  className="circuit-tab__close"
-                  title="Close tab"
-                  onClick={() => store.getState().closeTab(t.id)}
-                >
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+      {!bbFront && tabStrip}
+      {!bbFront && activeTab.kind === 'board' && (
+        <FsmLinkStrip
+          rows={fsmRows}
+          onUpdate={(id) => updateFromDiagramRef.current(id)}
+          onOpen={() => void openMachineFiles()}
+        />
       )}
+      {bbFront && <BreadboardView tabStrip={tabStrip} />}
 
       {/* A press anywhere outside the canvas abandons a half-drawn wire. Esc
           did this and nothing else did, which left a touchscreen with a ghost
@@ -7032,6 +7483,11 @@ export function CircuitWorkbench() {
             ref={canvasRef}
             className="circuit-canvas"
             onPointerDown={onPointerDown}
+            onMouseDown={(e) => {
+              if (!keepRenameFocusRef.current) return;
+              keepRenameFocusRef.current = false;
+              e.preventDefault();
+            }}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -7040,14 +7496,43 @@ export function CircuitWorkbench() {
             onDoubleClick={onCanvasDoubleClick}
           />
           <LessonCanvasBar />
+          <LessonHeadline />
           {blockedNotice}
-          {renaming && (
+          {renaming?.refused && (
+            <div
+              key={`${renaming.id}:refused`}
+              ref={(el) => {
+                renameInputRef.current = el;
+                // Not autoFocus: React applies it only to form controls.
+                if (el && document.activeElement !== el) el.focus();
+              }}
+              className="circuit-rename-refusal"
+              role="status"
+              tabIndex={-1}
+              onBlur={() => setRenaming(null)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key !== 'Tab') e.preventDefault();
+                if (e.key === 'Escape') setRenaming(null);
+              }}
+            >
+              {renaming.value}
+            </div>
+          )}
+          {renaming && !renaming.refused && (
             <input
               key={renaming.id}
+              ref={(el) => {
+                renameInputRef.current = el;
+              }}
               className={`circuit-pin-rename${renaming.flash ? ' circuit-pin-rename--warn' : ''}`}
               autoFocus
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="done"
               value={renaming.value}
-              style={{ left: renaming.screen.x, top: renaming.screen.y }}
               onChange={(e) => setRenaming({ ...renaming, value: e.target.value, flash: false })}
               onBlur={() => {
                 // A rejected rename (duplicate label on another net) keeps the
@@ -7144,6 +7629,26 @@ export function CircuitWorkbench() {
               >
                 {running ? 'Pause' : 'Run'}
               </ToolBtn>
+              {pausedSim && (
+                <>
+                  <ToolBtn
+                    icon="step"
+                    disabled={!canStep}
+                    title={gateStepTitle}
+                    onClick={() => store.getState().gateStep()}
+                  >
+                    Gate step
+                  </ToolBtn>
+                  <ToolBtn
+                    icon="settle"
+                    disabled={!canSettle}
+                    title={settleTitle}
+                    onClick={() => store.getState().settle()}
+                  >
+                    Settle
+                  </ToolBtn>
+                </>
+              )}
               <ToolBtn
                 icon="undo"
                 title="Undo"
@@ -7160,7 +7665,19 @@ export function CircuitWorkbench() {
               >
                 Redo
               </ToolBtn>
+              {powered && (
+                <span className="circuit-quick__status" title={simStatusTitle}>
+                  {simStatus}
+                </span>
+              )}
             </div>
+          )}
+          {/* A rotated phone's panel is a scrolling column that would clip this, so it sits
+              beside the column instead. CSS shows one of the two copies. */}
+          {compact && powered && (
+            <span className="circuit-quick-status" title={simStatusTitle}>
+              {simStatus}
+            </span>
           )}
           {/* A pending suggestion has its own controls, and the selection that
               raised it is still set, so both bars showed at once with the
@@ -7953,6 +8470,17 @@ export function CircuitWorkbench() {
           onClose={() => setBuilding(null)}
         />
       )}
+      {fsmReport && <FsmUpdateReportDialog report={fsmReport} onClose={() => setFsmReport(null)} />}
+      {unlinkAsk && (
+        <UnlinkGroupDialog
+          machines={unlinkAsk}
+          onUngroup={() => {
+            setUnlinkAsk(null);
+            store.getState().ungroupSelection();
+          }}
+          onCancel={() => setUnlinkAsk(null)}
+        />
+      )}
       {challengeEditor && (
         <ChallengeDialog
           initial={challengeEditor.initial}
@@ -8002,6 +8530,32 @@ export function CircuitWorkbench() {
   );
 }
 
+/**
+ * The canvas a phone's floating quick panel covers: a row takes the top band, a rotated phone's
+ * column the left edge and its status pill the top band beside it. One covering half the board
+ * or more is ignored, or a fit frames nothing.
+ */
+function quickPanelInset(
+  canvas: HTMLCanvasElement,
+  w: number,
+  h: number,
+): { top: number; left: number } {
+  const wrap = canvas.parentElement;
+  const quick = wrap?.querySelector('.circuit-quick')?.getBoundingClientRect();
+  if (!quick || quick.height === 0) return { top: 0, left: 0 };
+  const rect = canvas.getBoundingClientRect();
+  const row = quick.width >= quick.height;
+  // display: none outside a rotated phone's column, so it measures zero there.
+  const pill = wrap?.querySelector('.circuit-quick-status')?.getBoundingClientRect();
+  const pillTop = pill && pill.height > 0 ? pill.bottom - rect.top : 0;
+  const top = row ? quick.bottom - rect.top : pillTop;
+  const left = row ? 0 : quick.right - rect.left;
+  return {
+    top: top > 0 && top < h / 2 ? top : 0,
+    left: left > 0 && left < w / 2 ? left : 0,
+  };
+}
+
 function ToolBtn(props: {
   active?: boolean;
   disabled?: boolean;
@@ -8048,6 +8602,14 @@ function ToolBtn(props: {
     </button>
   );
 }
+
+/** A wire handle under a press, with what grabbing it needs. */
+type Grab =
+  | (HandleHit & { kind: 'junction'; junction: Junction })
+  | (HandleHit & { kind: 'freeEnd'; wire: Wire; end: 'a' | 'b' })
+  | (HandleHit & { kind: 'busLabel'; wire: Wire })
+  | (HandleHit & { kind: 'corner'; wire: Wire; idx: number; displayPts: Vec2[] })
+  | (HandleHit & { kind: 'segment' | 'dot'; wire: Wire; seg: number });
 
 // First wiring click: nearest free pin of any direction.
 function nearestFree(

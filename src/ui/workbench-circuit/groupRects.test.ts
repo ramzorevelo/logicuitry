@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { groupNameBox, groupRects } from './editorScene';
+import { groupMemberBounds, groupNameBox, groupRects } from './editorScene';
+import { snailMachine, trafficLightMachine } from '../../core/fsm/examples';
+import { builtinChipLibrary } from '../../core/parts/packages';
+import { measureMonoText, nameFrameBounds } from '../../render/glyphs/symbol';
+import { starterBoard } from './circuitStore';
+import { componentGeometry } from './routeCache';
+import { generatedBoard } from './fsmBoard';
+import '../../render/glyphs/io';
+import '../../render/glyphs/gates';
+import '../../render/glyphs/chip';
+import '../../render/glyphs/power';
 import { makeTestTheme } from '../../render/theme.fixture';
-import type { Circuit } from '../../core/model/types';
+import type { Circuit, Component } from '../../core/model/types';
 import type { Rect } from '../../render/scene';
 
 const G = 8;
@@ -164,5 +174,123 @@ describe('groupNameBox', () => {
       theme,
     );
     expect(bogus.w).toBe(30);
+  });
+});
+
+describe('groupRects around part names', () => {
+  const theme = makeTestTheme();
+  const g = theme.gridSchematic;
+  const frameOf = (components: unknown[]) => {
+    const board = {
+      groups: [{ id: 'grp', name: 'G' }],
+      components: (components as { id: string }[]).map((c) => ({ ...c, group: 'grp' })),
+      wires: [],
+      junctions: [],
+    } as unknown as Circuit;
+    const geo = new Map(
+      (components as { id: string }[]).map((c, i) => [
+        c.id,
+        { bounds: { x: 200, y: 100 + i * 100, w: 40, h: 32 }, pins: new Map() },
+      ]),
+    );
+    return groupRects(
+      board,
+      groupMemberBounds(board, (id) => geo.get(id), theme),
+      g,
+    ).get('grp')!;
+  };
+  const nameW = (label: string) => measureMonoText(label, theme.glyphText);
+
+  it('keeps a switch name, drawn left of the body, inside the border', () => {
+    const r = frameOf([{ id: 's', kind: 'toggle', pos: { x: 0, y: 0 }, label: 'RESET' }]);
+    expect(r.x).toBeLessThanOrEqual(200 - 0.5 * g - nameW('RESET'));
+  });
+
+  it('keeps an LED name, drawn right of the body, inside the border', () => {
+    const r = frameOf([{ id: 'l', kind: 'led', pos: { x: 0, y: 0 }, label: 'LA0' }]);
+    expect(r.x + r.w).toBeGreaterThanOrEqual(240 + 0.5 * g + nameW('LA0'));
+  });
+
+  it('makes room for a name moved away from its placement', () => {
+    const plain = frameOf([{ id: 's', kind: 'toggle', pos: { x: 0, y: 0 }, label: 'A' }]);
+    const moved = frameOf([
+      { id: 's', kind: 'toggle', pos: { x: 0, y: 0 }, label: 'A', nameOffset: { x: -40, y: 0 } },
+    ]);
+    expect(moved.x).toBeLessThanOrEqual(plain.x - 40);
+  });
+
+  it('adds nothing for an unlabelled part', () => {
+    const r = frameOf([{ id: 's', kind: 'toggle', pos: { x: 0, y: 0 } }]);
+    expect(r).toEqual({ x: 200 - 1.5 * g, y: 100 - 1.5 * g, w: 40 + 3 * g, h: 32 + 3 * g });
+  });
+
+  const lib = builtinChipLibrary();
+  it.each([
+    ['snail', snailMachine()],
+    ['traffic light', trafficLightMachine()],
+  ])('frames every labelled switch and LED of a generated %s board', (_n, machine) => {
+    const made = generatedBoard(
+      machine,
+      { build: 'gates', logic: 'sop', clock: 'source' },
+      starterBoard(),
+      theme,
+      lib,
+    );
+    if (!made.ok) throw new Error(made.reason);
+    const board = made.board;
+    const geo = componentGeometry(board.components, lib, theme);
+    const rects = groupRects(
+      board,
+      groupMemberBounds(board, (id) => geo.get(id), theme),
+      g,
+    );
+    for (const c of board.components) {
+      if (!c.label || !c.group || (c.kind !== 'toggle' && c.kind !== 'led')) continue;
+      const b = geo.get(c.id)!.bounds;
+      const w = nameW(c.label);
+      const r = rects.get(c.group)!;
+      const x0 = c.kind === 'toggle' ? b.x - 0.5 * g - w : b.x;
+      const x1 = c.kind === 'toggle' ? b.x + b.w : b.x + b.w + 0.5 * g + w;
+      expect(x0, c.label).toBeGreaterThanOrEqual(r.x);
+      expect(x1, c.label).toBeLessThanOrEqual(r.x + r.w);
+    }
+  });
+});
+
+describe('nameFrameBounds', () => {
+  const theme = makeTestTheme();
+  const body = { x: 0, y: 0, w: 32, h: 32 };
+  const part = (kind: string, label: string, rot = 0) =>
+    ({ id: 'p', kind, label, rot, pos: { x: 0, y: 0 } }) as unknown as Component;
+
+  it('pads a pattern source above, where its name draws', () => {
+    const r = nameFrameBounds(
+      part('pattern', 'PAT'),
+      { bounds: body, pins: new Map([['y', { x: 32, y: 16 }]]) },
+      theme,
+    );
+    expect(r.y).toBeLessThan(body.y);
+    expect(r.x).toBe(body.x);
+  });
+
+  it('pads above and left of a chip boxed in by pins', () => {
+    const pins = new Map([
+      ['t', { x: 16, y: 0 }],
+      ['b', { x: 16, y: 32 }],
+      ['l', { x: 0, y: 16 }],
+      ['r', { x: 32, y: 16 }],
+    ]);
+    const r = nameFrameBounds(part('chip', 'U1'), { bounds: body, pins }, theme);
+    expect(r.y).toBeLessThan(body.y);
+    expect(r.x).toBeLessThan(body.x - theme.gridSchematic);
+  });
+
+  it('widens a quarter-turned LED by a name longer than its body', () => {
+    const r = nameFrameBounds(
+      part('led', 'TRAFFIC LIGHT', 90),
+      { bounds: body, pins: new Map() },
+      theme,
+    );
+    expect(r.w).toBeGreaterThan(body.w);
   });
 });

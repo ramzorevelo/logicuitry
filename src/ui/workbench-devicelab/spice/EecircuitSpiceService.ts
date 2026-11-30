@@ -2,6 +2,7 @@
 // On any failure it latches to the numeric fallback for the rest of the session
 // so a live lecture never flaps between real and fallback curves.
 
+import { logError } from '../../report/errorLog';
 import { resultToSweep } from '../../../core/spice/eecircuit/resultToSweep';
 import type {
   SpiceRequest,
@@ -43,6 +44,7 @@ export class EecircuitSpiceService implements SpiceService {
     if (this.degraded) return;
     this.degraded = true;
     console.warn(`eecircuit unavailable, using numeric fallback: ${reason}`);
+    logError(`eecircuit unavailable, using numeric fallback: ${reason}`);
     for (const p of this.pending.values()) p.reject(new Error(reason));
     this.pending.clear();
     this.worker?.terminate();

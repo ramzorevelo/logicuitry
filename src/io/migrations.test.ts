@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { snailMachine, trafficLightMachine } from '../core/fsm/examples';
+import { machineHash } from '../core/fsm/hash';
+import type { Machine } from '../core/fsm/types';
 import { CURRENT_VERSION, migrate } from './migrations';
 import { validateDocument } from './validate';
 
@@ -219,8 +222,8 @@ describe('board v7 -> v8, chip v5 -> v6 (instance contents, inout pins)', () => 
   });
 
   it('refuses a file newer than this app, before any validation', () => {
-    expect(() => migrate({ ...structuredClone(boardV7), formatVersion: 17 })).toThrow(
-      'file is version 17, app supports up to 16',
+    expect(() => migrate({ ...structuredClone(boardV7), formatVersion: 18 })).toThrow(
+      'file is version 18, app supports up to 17',
     );
     expect(() => migrate({ ...structuredClone(chipV5), formatVersion: 9 })).toThrow(
       'file is version 9, app supports up to 8',
@@ -298,7 +301,7 @@ describe('board v9 -> v10 (timing vendor)', () => {
     const out = migrate(structuredClone(boardV9));
     expect(out).toEqual({
       ...boardV9,
-      formatVersion: 16,
+      formatVersion: 17,
       timing: { mode: 'datasheet', datasheet: 'max', vendor: 'ti' },
       runSpeed: 25_000,
     });
@@ -306,7 +309,7 @@ describe('board v9 -> v10 (timing vendor)', () => {
   });
 
   it('accepts the min column and the Fairchild vendor, and no other vendor', () => {
-    const v10 = { ...boardV9, formatVersion: 16, runSpeed: 25_000 };
+    const v10 = { ...boardV9, formatVersion: 17, runSpeed: 25_000 };
     const fairchild = {
       ...v10,
       timing: { mode: 'datasheet', datasheet: 'min', vendor: 'fairchild' },
@@ -332,12 +335,12 @@ describe('board v10 -> v11 (run speed)', () => {
 
   it('runs every older board at the first preset, 25 ns of sim time a second', () => {
     const out = migrate(structuredClone(boardV10));
-    expect(out).toEqual({ ...boardV10, formatVersion: 16, runSpeed: 25_000 });
+    expect(out).toEqual({ ...boardV10, formatVersion: 17, runSpeed: 25_000 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('refuses a run speed that is not a whole, positive ps count up to real time', () => {
-    const at = (runSpeed: unknown) => ({ ...boardV10, formatVersion: 16, runSpeed });
+    const at = (runSpeed: unknown) => ({ ...boardV10, formatVersion: 17, runSpeed });
     expect(validateDocument(at(1_000_000_000_000))).toEqual({ valid: true });
     for (const bad of [0, 2.5, 2_000_000_000_000, 'fast'])
       expect(validateDocument(at(bad)).valid).toBe(false);
@@ -357,13 +360,13 @@ describe('board v11 -> v12, chip v7 -> v8 (silenced checks)', () => {
 
   it('carries an older board through with no silenced checks', () => {
     const out = migrate(structuredClone(boardV11));
-    expect(out).toEqual({ ...boardV11, formatVersion: 16 });
+    expect(out).toEqual({ ...boardV11, formatVersion: 17 });
     expect(out['hiddenChecks']).toBeUndefined();
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('accepts a list of check keys on a board and a chip, and nothing else there', () => {
-    const board = { ...boardV11, formatVersion: 16, hiddenChecks: ['unwired:u1.a'] };
+    const board = { ...boardV11, formatVersion: 17, hiddenChecks: ['unwired:u1.a'] };
     expect(validateDocument(board)).toEqual({ valid: true });
     expect(validateDocument({ ...board, hiddenChecks: [3] }).valid).toBe(false);
     expect(validateDocument({ ...board, hiddenChecks: [''] }).valid).toBe(false);
@@ -409,12 +412,12 @@ describe('board v12 -> v13 (input sequence)', () => {
 
   it('carries an older board through with no sequence', () => {
     const out = migrate(structuredClone(boardV12));
-    expect(out).toEqual({ ...boardV12, formatVersion: 16 });
+    expect(out).toEqual({ ...boardV12, formatVersion: 17 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('accepts a sequence and refuses rows whose cells miss their columns', () => {
-    const board = { ...boardV12, formatVersion: 16, sequence };
+    const board = { ...boardV12, formatVersion: 17, sequence };
     expect(validateDocument(board)).toEqual({ valid: true });
     const short = { ...sequence, rows: [{ set: [1] }] };
     expect(validateDocument({ ...board, sequence: short }).valid).toBe(false);
@@ -455,6 +458,7 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
     ).toEqual([
       { kind: 'narrate', prose: 'Hi', actions: [] },
       { kind: 'predict', prose: 'Q?', actions: [] },
+      { kind: 'answer', prose: '', actions: [] },
       { kind: 'narrate', prose: '', actions: [] },
       { kind: 'narrate', prose: '', actions: [{ kind: 'highlight', components: ['g1'] }] },
     ]);
@@ -476,21 +480,21 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
         kind: 'narrate',
         prose: '',
         actions: [
-          { kind: 'row', index: 2, when: 'open' },
+          { kind: 'row', index: 2 },
           { kind: 'power', on: true },
           { kind: 'timing', mode: 'datasheet' },
           { kind: 'highlight', components: ['a', 'b'] },
           { kind: 'tab', tab: 'waveform' },
         ],
         choices: [{ text: 'yes' }, { text: 'no' }],
-        answer: 'yes',
       },
     ]);
   });
 
   it('holds a predict row back for the reveal', () => {
     expect(stepsOf([{ type: 'predict', params: { row: 0 } }])).toEqual([
-      { kind: 'predict', prose: '', actions: [{ kind: 'row', index: 0, when: 'reveal' }] },
+      { kind: 'predict', prose: '', actions: [] },
+      { kind: 'answer', prose: '', actions: [{ kind: 'row', index: 0 }] },
     ]);
   });
 
@@ -538,7 +542,7 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
-  it('migrates a v2 lesson to the current version with nothing else changed', () => {
+  it('migrates a v2 lesson to the current version, the reveal split into an answer step', () => {
     const v2 = {
       ...lessonV1([]),
       formatVersion: 2,
@@ -554,11 +558,18 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
       ],
     };
     const out = migrate(structuredClone(v2));
-    expect(out).toEqual({ ...v2, formatVersion: 5 });
+    expect(out).toEqual({
+      ...v2,
+      formatVersion: 6,
+      steps: [
+        { kind: 'predict', prose: 'Q?', actions: [], choices: [{ text: 'a', right: true }] },
+        { kind: 'answer', prose: 'a', actions: [{ kind: 'row', index: 1, set: [7, 1] }] },
+      ],
+    });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
-  it('round-trips a v3 lesson with notes, narration and annotations unchanged', () => {
+  it('carries a v3 lesson with notes, narration and annotations to the current version', () => {
     const v3 = {
       ...lessonV1([]),
       formatVersion: 3,
@@ -582,9 +593,25 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
       ],
     };
     const out = migrate(structuredClone(v3));
-    expect(out).toEqual({ ...v3, formatVersion: 5 });
+    const [predict, narrate] = v3.steps;
+    const expected = {
+      ...v3,
+      formatVersion: 6,
+      steps: [
+        {
+          ...predict,
+          annots: [
+            { kind: 'callout', id: 'n1', part: 'y', text: 't', offset: { x: 1, y: -2 }, until: 2 },
+            { kind: 'arrow', id: 'n2', from: { x: 0, y: 0 }, to: { x: 3, y: 4 }, until: 1 },
+          ],
+        },
+        { kind: 'answer', prose: '', actions: [], headline: 'Look at Y', narr: { at: 'caption' } },
+        narrate,
+      ],
+    };
+    expect(out).toEqual(expected);
     expect(validateDocument(out)).toEqual({ valid: true });
-    expect(JSON.parse(JSON.stringify(out))).toEqual({ ...v3, formatVersion: 5 });
+    expect(JSON.parse(JSON.stringify(out))).toEqual(expected);
   });
 
   it('keeps a v4 step autoplay seconds', () => {
@@ -595,7 +622,7 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
       steps: [{ kind: 'narrate', prose: 'Hi', actions: [], seconds: 12 }],
     };
     const out = migrate(structuredClone(v4));
-    expect(out).toEqual({ ...v4, formatVersion: 5 });
+    expect(out).toEqual({ ...v4, formatVersion: 6 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
@@ -608,7 +635,7 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
     expect(validateDocument(bad).valid).toBe(false);
   });
 
-  it('carries a v4 lesson to v5 unchanged and accepts a pulse action', () => {
+  it('carries a v4 lesson to the current version unchanged and accepts a pulse action', () => {
     const v4 = {
       ...lessonV1([]),
       formatVersion: 4,
@@ -616,19 +643,217 @@ describe('lesson v1 -> v2 (kinds and actions)', () => {
       steps: [{ kind: 'narrate', prose: 'Hi', actions: [{ kind: 'power', on: true }] }],
     };
     const out = migrate(structuredClone(v4));
-    expect(out).toEqual({ ...v4, formatVersion: 5 });
+    expect(out).toEqual({ ...v4, formatVersion: 6 });
     const pulsed = {
       ...out,
-      steps: [
-        { kind: 'narrate', prose: 'Hi', actions: [{ kind: 'pulse', clock: 'clk', when: 'open' }] },
-      ],
+      steps: [{ kind: 'narrate', prose: 'Hi', actions: [{ kind: 'pulse', clock: 'clk' }] }],
     };
     expect(validateDocument(pulsed)).toEqual({ valid: true });
     const noClock = {
       ...out,
-      steps: [{ kind: 'narrate', prose: 'Hi', actions: [{ kind: 'pulse', when: 'open' }] }],
+      steps: [{ kind: 'narrate', prose: 'Hi', actions: [{ kind: 'pulse' }] }],
     };
     expect(validateDocument(noClock).valid).toBe(false);
+  });
+});
+
+describe('lesson v5 -> v6 (answer steps)', () => {
+  const pt = { x: 0, y: 0 };
+  const v5 = {
+    format: 'lcir.lesson',
+    formatVersion: 5,
+    id: 'l5',
+    title: 'Counter',
+    workbench: 'circuit',
+    board: 'b1',
+    steps: [
+      {
+        kind: 'narrate',
+        prose: 'Intro',
+        actions: [
+          { kind: 'row', index: 0, set: [0, 0], when: 'open' },
+          { kind: 'pulse', clock: 'clk', when: 'reveal' },
+        ],
+        annots: [
+          { kind: 'text', id: 'n0', at: pt, text: 'through the predict', until: 1 },
+          { kind: 'text', id: 'n6', at: pt, text: 'past the end', until: 9 },
+        ],
+      },
+      {
+        kind: 'predict',
+        prose: 'Q?',
+        actions: [
+          { kind: 'power', on: true },
+          { kind: 'row', index: 1, set: [1, 0], when: 'open' },
+          { kind: 'highlight', components: ['g1'] },
+          { kind: 'row', index: 2, set: [1, 1], when: 'reveal' },
+          { kind: 'pulse', clock: 'clk', when: 'reveal' },
+          { kind: 'tab', tab: 'waveform' },
+        ],
+        choices: [{ text: 'yes', right: true }, { text: 'no' }],
+        answer: 'Because.',
+        notes: 'N',
+        headline: 'H',
+        narr: { at: 'callout', part: 'g1' },
+        revealFreely: true,
+        seconds: 9,
+        annots: [{ kind: 'callout', id: 'n1', part: 'g1', text: 'mine', offset: pt }],
+      },
+      {
+        kind: 'narrate',
+        prose: 'Next',
+        actions: [],
+        annots: [
+          { kind: 'arrow', id: 'n3', from: pt, to: pt },
+          { kind: 'text', id: 'n5', at: pt, text: 'to the last predict', until: 3 },
+        ],
+      },
+      {
+        kind: 'predict',
+        prose: 'Again?',
+        actions: [],
+        annots: [{ kind: 'text', id: 'n4', at: pt, text: 'own step', until: 3 }],
+      },
+    ],
+  };
+
+  const v6 = {
+    ...v5,
+    formatVersion: 6,
+    steps: [
+      {
+        kind: 'narrate',
+        prose: 'Intro',
+        actions: [
+          { kind: 'row', index: 0, set: [0, 0] },
+          { kind: 'pulse', clock: 'clk' },
+        ],
+        annots: [
+          { kind: 'text', id: 'n0', at: pt, text: 'through the predict', until: 2 },
+          { kind: 'text', id: 'n6', at: pt, text: 'past the end', until: 5 },
+        ],
+      },
+      {
+        kind: 'predict',
+        prose: 'Q?',
+        actions: [
+          { kind: 'power', on: true },
+          { kind: 'row', index: 1, set: [1, 0] },
+          { kind: 'highlight', components: ['g1'] },
+          { kind: 'tab', tab: 'waveform' },
+        ],
+        choices: [{ text: 'yes', right: true }, { text: 'no' }],
+        notes: 'N',
+        headline: 'H',
+        narr: { at: 'callout', part: 'g1' },
+        revealFreely: true,
+        seconds: 9,
+        annots: [{ kind: 'callout', id: 'n1', part: 'g1', text: 'mine', offset: pt, until: 2 }],
+      },
+      {
+        kind: 'answer',
+        prose: 'Because.',
+        actions: [
+          { kind: 'highlight', components: ['g1'] },
+          { kind: 'row', index: 2, set: [1, 1] },
+          { kind: 'pulse', clock: 'clk' },
+        ],
+        headline: 'H',
+        narr: { at: 'callout', part: 'g1' },
+        seconds: 9,
+      },
+      {
+        kind: 'narrate',
+        prose: 'Next',
+        actions: [],
+        annots: [
+          { kind: 'arrow', id: 'n3', from: pt, to: pt },
+          { kind: 'text', id: 'n5', at: pt, text: 'to the last predict', until: 5 },
+        ],
+      },
+      {
+        kind: 'predict',
+        prose: 'Again?',
+        actions: [],
+        annots: [{ kind: 'text', id: 'n4', at: pt, text: 'own step', until: 5 }],
+      },
+      { kind: 'answer', prose: '', actions: [] },
+    ],
+  };
+
+  it('splits each predict into a question and its answer step', () => {
+    const out = migrate(structuredClone(v5));
+    expect(out).toEqual(v6);
+    expect(validateDocument(out)).toEqual({ valid: true });
+  });
+
+  it('leaves the input document untouched', () => {
+    const input = structuredClone(v5);
+    migrate(input);
+    expect(input).toEqual(v5);
+  });
+
+  it('copies the highlight into the answer rather than sharing it', () => {
+    const steps = migrate(structuredClone(v5))['steps'] as { actions: unknown[] }[];
+    expect(steps[2]!.actions[0]).not.toBe(steps[1]!.actions[2]);
+  });
+
+  it('never writes an until equal to its own step', () => {
+    const one = {
+      ...v5,
+      steps: [
+        {
+          kind: 'narrate',
+          prose: '',
+          actions: [],
+          annots: [{ kind: 'text', id: 'a', at: pt, text: '', until: 0 }],
+        },
+      ],
+    };
+    const steps = migrate(one)['steps'] as { annots: object[] }[];
+    expect(steps[0]!.annots[0]).not.toHaveProperty('until');
+  });
+
+  it('refuses a v6 step that still carries when or answer', () => {
+    const withWhen = structuredClone(v6);
+    (withWhen.steps[0]!.actions[0] as Record<string, unknown>)['when'] = 'open';
+    expect(validateDocument(withWhen).valid).toBe(false);
+    const withAnswer = structuredClone(v6);
+    (withAnswer.steps[1] as Record<string, unknown>)['answer'] = 'x';
+    expect(validateDocument(withAnswer).valid).toBe(false);
+  });
+
+  it('accepts inputs and gate actions within their bounds only', () => {
+    const lessonWith = (action: unknown) => ({
+      ...v6,
+      steps: [{ kind: 'narrate', prose: '', actions: [action] }],
+    });
+    const ok = [
+      { kind: 'inputs', set: { a: 0, bus: 4294967295 } },
+      { kind: 'inputs', set: {} },
+      { kind: 'gate', n: 1 },
+      { kind: 'gate', n: 999 },
+    ];
+    for (const a of ok) expect(validateDocument(lessonWith(a))).toEqual({ valid: true });
+    const bad = [
+      { kind: 'inputs', set: { a: -1 } },
+      { kind: 'inputs', set: { a: 1.5 } },
+      { kind: 'inputs', set: { a: 4294967296 } },
+      { kind: 'inputs', set: { '': 1 } },
+      { kind: 'inputs' },
+      { kind: 'gate', n: 0 },
+      { kind: 'gate', n: 1000 },
+      { kind: 'gate', n: 2.5 },
+      { kind: 'gate' },
+    ];
+    for (const a of bad)
+      expect(validateDocument(lessonWith(a)).valid, JSON.stringify(a)).toBe(false);
+  });
+
+  it('refuses a lesson newer than this app', () => {
+    expect(() => migrate({ ...v6, formatVersion: 7 })).toThrow(
+      'file is version 7, app supports up to 6',
+    );
   });
 });
 
@@ -646,14 +871,14 @@ describe('board v13 -> v14 (active-low LED)', () => {
 
   it('carries an older board through with its LEDs active high', () => {
     const out = migrate(structuredClone(boardV13));
-    expect(out).toEqual({ ...boardV13, formatVersion: 16 });
+    expect(out).toEqual({ ...boardV13, formatVersion: 17 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('accepts an active-low LED', () => {
     const board = {
       ...boardV13,
-      formatVersion: 16,
+      formatVersion: 17,
       components: [{ ...led, params: { activeLow: true } }],
     };
     expect(validateDocument(board)).toEqual({ valid: true });
@@ -684,18 +909,18 @@ describe('board v14 -> v15 (challenge)', () => {
 
   it('carries an older board through with no challenge', () => {
     const out = migrate(structuredClone(boardV14));
-    expect(out).toEqual({ ...boardV14, formatVersion: 16 });
+    expect(out).toEqual({ ...boardV14, formatVersion: 17 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('accepts a challenge and round-trips it', () => {
-    const board = { ...boardV14, formatVersion: 16, challenge };
+    const board = { ...boardV14, formatVersion: 17, challenge };
     expect(validateDocument(board)).toEqual({ valid: true });
     expect(JSON.parse(JSON.stringify(migrate(structuredClone(board))))).toEqual(board);
   });
 
   it('refuses a bad block, naming the field', () => {
-    const at = (c: unknown) => validateDocument({ ...boardV14, formatVersion: 16, challenge: c });
+    const at = (c: unknown) => validateDocument({ ...boardV14, formatVersion: 17, challenge: c });
     const noTitle = at({ ...challenge, title: undefined });
     expect(noTitle.valid).toBe(false);
     const extra = at({ ...challenge, secret: 1 });
@@ -741,14 +966,14 @@ describe('board v15 -> v16 (embedded chips, part choices)', () => {
 
   it('passes through without adding fields', () => {
     const out = migrate(structuredClone(boardV15));
-    expect(out).toEqual({ ...boardV15, formatVersion: 16 });
+    expect(out).toEqual({ ...boardV15, formatVersion: 17 });
     expect(validateDocument(out)).toEqual({ valid: true });
   });
 
   it('validates nested embedded chips and part choices', () => {
     const doc = {
       ...boardV15,
-      formatVersion: 16,
+      formatVersion: 17,
       chips: [outerChip, innerChip],
       partChoices: { 'and:2': '74LS08' },
     };
@@ -757,7 +982,7 @@ describe('board v15 -> v16 (embedded chips, part choices)', () => {
 
   it('steps an embedded chip through the chip chain on its own version', () => {
     const olderChip = { ...innerChip, formatVersion: 7 };
-    const out = migrate({ ...structuredClone(boardV15), formatVersion: 16, chips: [olderChip] });
+    const out = migrate({ ...structuredClone(boardV15), formatVersion: 17, chips: [olderChip] });
     expect((out['chips'] as { formatVersion: number }[])[0]!.formatVersion).toBe(8);
     expect(validateDocument(out)).toEqual({ valid: true });
   });
@@ -774,9 +999,173 @@ describe('board v15 -> v16 (embedded chips, part choices)', () => {
 
   it('rejects an invalid embedded chip or part choice', () => {
     const bad = { format: 'lcir.chip', formatVersion: 8, id: 'x' };
-    expect(validateDocument({ ...boardV15, formatVersion: 16, chips: [bad] }).valid).toBe(false);
+    expect(validateDocument({ ...boardV15, formatVersion: 17, chips: [bad] }).valid).toBe(false);
     expect(
-      validateDocument({ ...boardV15, formatVersion: 16, partChoices: { 'and:2': 3 } }).valid,
+      validateDocument({ ...boardV15, formatVersion: 17, partChoices: { 'and:2': 3 } }).valid,
     ).toBe(false);
+  });
+});
+
+describe('board v16 -> v17 (state machine link on a group)', () => {
+  const link = {
+    machineId: 'm',
+    machineName: 'M',
+    hash: 'abc',
+    options: { build: 'gates', logic: 'sop', clock: 'source' },
+  };
+  const base = migrate({
+    ...structuredClone(boardV1),
+    components: [{ id: 's', kind: 'toggle', pos: { x: 0, y: 0 }, group: 'g' }],
+    groups: [{ id: 'g', name: 'G' }],
+    wires: [],
+    junctions: [],
+  });
+
+  it('carries a v16 board with a group through unchanged except the version', () => {
+    const out = migrate({ ...structuredClone(base), formatVersion: 16 });
+    expect(out).toEqual({ ...base, formatVersion: 17 });
+    expect(validateDocument(out)).toEqual({ valid: true });
+  });
+
+  it('accepts a group with a machine link', () => {
+    const doc = { ...structuredClone(base), groups: [{ id: 'g', name: 'G', fsm: link }] };
+    expect(validateDocument(doc)).toEqual({ valid: true });
+  });
+
+  it('refuses a link with an unknown build', () => {
+    const bad = { ...link, options: { ...link.options, build: 'fpga' } };
+    const doc = { ...structuredClone(base), groups: [{ id: 'g', name: 'G', fsm: bad }] };
+    expect(validateDocument(doc).valid).toBe(false);
+  });
+});
+
+describe('board v16 -> v17 (state machines)', () => {
+  const boardV16 = {
+    ...structuredClone(boardV1),
+    formatVersion: 16,
+    runSpeed: 25_000,
+    timing: { mode: 'ideal', datasheet: 'typ', vendor: 'ti' },
+  };
+  const machine = {
+    id: 'm',
+    name: 'M',
+    bits: ['main/ff.1Q', 'main/ff.2Q'],
+    states: [
+      { name: 'A', code: 0 },
+      { name: 'B', code: 2 },
+    ],
+    reset: 'A',
+  };
+
+  it('passes through without adding fields', () => {
+    const out = migrate(structuredClone(boardV16));
+    expect(out).toEqual({ ...boardV16, formatVersion: 17 });
+    expect(validateDocument(out)).toEqual({ valid: true });
+  });
+
+  it('keeps a valid record', () => {
+    const out = migrate({ ...structuredClone(boardV16), stateMachines: [machine] });
+    expect(out['stateMachines']).toEqual([machine]);
+    expect(validateDocument(out)).toEqual({ valid: true });
+  });
+
+  it('carries state names next to a group linked to a generated machine', () => {
+    const fsm = {
+      machineId: 'm',
+      machineName: 'M',
+      hash: 'abc',
+      options: { build: 'gates', logic: 'sop', clock: 'source' },
+    };
+    const out = migrate({
+      ...structuredClone(boardV16),
+      components: [{ id: 's', kind: 'toggle', pos: { x: 0, y: 0 }, group: 'g' }],
+      groups: [{ id: 'g', name: 'G', fsm }],
+      stateMachines: [machine],
+    });
+    expect(out['stateMachines']).toEqual([machine]);
+    expect((out['groups'] as { fsm: unknown }[])[0]?.fsm).toEqual(fsm);
+    expect(validateDocument(out)).toEqual({ valid: true });
+  });
+
+  const dropped = (machines: unknown) => {
+    const out = migrate({ ...structuredClone(boardV16), stateMachines: machines });
+    expect(validateDocument(out)).toEqual({ valid: true });
+    return out['stateMachines'] as unknown[] | undefined;
+  };
+
+  it('drops a malformed machine and keeps the board loadable', () => {
+    const bad = [
+      { ...machine, id: 'dupname', states: [machine.states[0], machine.states[0]] },
+      {
+        ...machine,
+        id: 'dupcode',
+        states: [
+          { name: 'A', code: 1 },
+          { name: 'B', code: 1 },
+        ],
+      },
+      { ...machine, id: 'wide', states: [{ name: 'A', code: 4 }] },
+      { ...machine, id: 'nobits', bits: [] },
+      { ...machine, id: 'nine', bits: Array.from({ length: 9 }, (_, i) => `main/q${i}`) },
+      { ...machine, id: 'junk', states: 'x' },
+      'nonsense',
+    ];
+    expect(dropped([...bad, machine])).toEqual([machine]);
+    expect(dropped(bad)).toBeUndefined();
+    expect(dropped('not a list')).toBeUndefined();
+  });
+
+  it('drops a repeated machine id and an unknown reset', () => {
+    expect(dropped([machine, { ...machine, name: 'again' }])).toEqual([machine]);
+    const noReset: Record<string, unknown> = { ...machine };
+    delete noReset['reset'];
+    expect(dropped([{ ...machine, reset: 'Nowhere' }])).toEqual([noReset]);
+  });
+});
+
+describe('machine v1 -> v2 (bit-string conditions)', () => {
+  /** The Snail as format 1 wrote it, with constant conditions: `1` meant always, `0` never. */
+  const oneInputV1 = (): Record<string, unknown> => {
+    const m = structuredClone(snailMachine()) as unknown as Record<string, unknown>;
+    const arrows = (m['arrows'] as Record<string, unknown>[]).map((a, i) => {
+      const v1: Record<string, unknown> = { ...a, cond: i % 2 ? ' 0' : '1 ' };
+      delete v1['bitsLabel'];
+      return v1;
+    });
+    return { ...m, formatVersion: 1, arrows };
+  };
+
+  it('respells one-input constants so meaning and hash stay', () => {
+    const out = migrate(oneInputV1());
+    expect(out['formatVersion']).toBe(CURRENT_VERSION['lcir.fsm']);
+    expect((out['arrows'] as { cond: string }[]).map((a) => a.cond)).toEqual([
+      '',
+      "A A'",
+      '',
+      "A A'",
+    ]);
+    expect(validateDocument(out)).toEqual({ valid: true });
+    // Pinned from format 1, where these arrows read as constants.
+    expect(machineHash(out as unknown as Machine)).toBe('f2de878536924c01');
+  });
+
+  it('passes every other machine through', () => {
+    const traffic = { ...structuredClone(trafficLightMachine()), formatVersion: 1 };
+    traffic.arrows[2]!.cond = '1';
+    const out = migrate(traffic as unknown as Record<string, unknown>);
+    expect(out).toEqual({ ...traffic, formatVersion: 2 });
+
+    const snail = oneInputV1();
+    (snail['arrows'] as { cond: string }[]).forEach((a, i) => (a.cond = i % 2 ? "A'" : 'A + 0'));
+    expect(migrate(structuredClone(snail))).toEqual({ ...snail, formatVersion: 2 });
+  });
+
+  it('accepts the format 2 display fields and refuses bad ones', () => {
+    const m = snailMachine();
+    expect(validateDocument({ ...m, arrowOutputs: 'names' })).toEqual({ valid: true });
+    expect(validateDocument({ ...m, arrowOutputs: 'loud' }).valid).toBe(false);
+    const bad = structuredClone(m) as unknown as { arrows: Record<string, unknown>[] };
+    bad.arrows[0]!['bitsLabel'] = 'yes';
+    expect(validateDocument(bad).valid).toBe(false);
   });
 });

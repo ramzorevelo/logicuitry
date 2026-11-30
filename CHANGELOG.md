@@ -7,6 +7,73 @@ patch digit a small feature, fix or follow-up).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-11-30
+
+### Added
+
+- The lesson editor's step cards show the board at each step, with live values.
+- Lesson steps take a headline, shown large under the board in Play, plus speaker notes,
+  narration placement and a "Reveal freely" option.
+- Lesson steps can set inputs directly ("Set inputs") and step the gates one delay at a time
+  ("Gate steps"), so a lesson can show a change rippling through.
+- A States workbench (Ctrl+4) for designing state machines: draw the diagram, step it, read the
+  state table, choose an encoding and get the minimized equations. Generate board builds the
+  machine from gates or 74LS chips, as a new board or beside the open one, and keeps it linked
+  so Update from diagram rebuilds it after an edit.
+- The waveform view shows a state machine's state by name on its own track.
+- Arrow keys nudge the selected parts one grid step (Shift: four); wires stretch to follow.
+- Checks lists wires that run under a part and zero-length wires, with Select it.
+- State diagram labels and names are edited on the canvas (double-click, double-tap, Enter or
+  F2). Conditions take the textbook forms: A=1, bit strings with x or - for don't-care, 1/0 for
+  one input, and Mealy input/output labels.
+- In the States workbench, dragging a state's rim starts an arrow, an arrow's ends re-attach,
+  arrows between the same states fan out, and a + after the tabs adds a machine.
+- Bug reports carry every logged error and the recent steps that led to it, also after a reload.
+- The Examples filter lists the best title matches first.
+
+### Changed
+
+- A question's answer is now its own step, right after the question: Next on a question reveals,
+  Back hides the answer again. Older lessons convert on opening; lessons saved by this version
+  do not open in older ones.
+
+### Fixed
+
+- Generated machines: gates sit level with what drives them, wires no longer overlap or jog off
+  pins, and one-hot machines past 8 states build instead of failing.
+- Group borders take in part names, so names no longer sit on a border.
+- Wires from grouped chips light up with their values again.
+- A wire hidden under a part draws dashed on top of it, and a zero-length wire shows as a dot.
+- On a phone, the paused simulation's status, Gate step and Settle sit in the floating panel, and
+  a flipped switch shows as pending until the circuit settles.
+- A pin dropped onto another pin always connects, also when a part lands across an existing wire.
+- Clicking again at the same spot steps through everything there; a selected wire stays selected
+  under a part.
+- On a phone, wires, bends, junctions and group borders are easier to hit, parts move while
+  powered, refusals say why, and a refused placement drops the part from the cursor.
+- A placed net label opens its name field at once; Enter, F2, Edit > Rename and the touch
+  Rename button open it later. While powered, the reason it cannot be renamed shows beside the
+  label. Fullwidth characters from a phone keyboard now join the same net as their plain form.
+- On a phone, a board or chip that fails to open now says why on the board, instead of
+  out of sight at the end of the toolbar.
+- A file the phone cannot read says to copy it to Downloads first, and a file picker that
+  fails is reported instead of looking like a cancel.
+- Submenus (Edit lesson, Run speed) open beside their menu again instead of
+  being cut off inside it behind a sideways scrollbar.
+- Desktop: a double-clicked board, chip or lesson file opens in the app, on its workbench.
+- Boards saved by this version open in 0.8.4, unless they use state machine names.
+- Undo back to the saved board clears the unsaved mark, undo puts a deleted part back in its
+  place, and a cancelled conflict keeps redo.
+- Example boards: parts, names and labels no longer overlap, and bus channels clear the group
+  frames.
+- Generated gate inputs no longer cross on the way in.
+- Bus width marks stay off short branches and taps.
+- States: notices clear on edit, undo or tab switch, and the step trail keeps real cycle numbers.
+- On a phone, waveform labels stay apart at large text sizes, and the paused panel fits a short
+  landscape board.
+- Turning a phone with a lesson open frames the whole board again; a fitted board keeps fitting
+  while panels settle, until the next touch or key.
+
 ## [0.8.4] - 2026-11-23
 
 ### Added

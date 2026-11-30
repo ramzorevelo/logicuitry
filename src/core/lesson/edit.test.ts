@@ -8,6 +8,7 @@ import {
   insertStep,
   lastRowBefore,
   moveAction,
+  moveOutcomeActionsToAnswer,
   moveStep,
   newLesson,
   newStep,
@@ -17,6 +18,9 @@ import {
   rowAction,
   rowShift,
   setStepKind,
+  withNarration,
+  withRevealFreely,
+  withStepText,
   slugify,
   toggleHighlight,
   uniqueId,
@@ -30,7 +34,7 @@ const narrate = (prose: string, ...actions: LessonAction[]): LessonStep => ({
 });
 const lessonOf = (...steps: LessonStep[]): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l',
   title: 'L',
   workbench: 'circuit',
@@ -97,82 +101,179 @@ describe('step list edits', () => {
   });
 });
 
+const predictStep = (prose: string, ...actions: LessonAction[]): LessonStep => ({
+  kind: 'predict',
+  prose,
+  actions,
+  choices: [{ text: 'x', right: true }],
+});
+const answerStep = (prose: string, ...actions: LessonAction[]): LessonStep => ({
+  kind: 'answer',
+  prose,
+  actions,
+});
+const kindsOf = (l: Lesson) => l.steps.map((s) => s.kind[0]).join('');
+
+describe('pair edits', () => {
+  // n0, p1+a2, n3, p4+a5
+  const paired = lessonOf(
+    narrate('n0'),
+    predictStep('p1'),
+    answerStep('a2'),
+    narrate('n3'),
+    predictStep('p4'),
+    answerStep('a5'),
+  );
+
+  it('inserting a predict brings an empty answer', () => {
+    const out = insertStep(paired, 1, newStep('predict'));
+    expect(kindsOf(out)).toBe('npapanpa');
+    expect(out.steps[2]).toEqual({ kind: 'answer', prose: '', actions: [] });
+  });
+
+  it('refuses an insert between a predict and its answer, and a lone answer', () => {
+    expect(insertStep(paired, 2, narrate('x'))).toBe(paired);
+    expect(insertStep(paired, 3, answerStep('x'))).toBe(paired);
+    expect(proseOf(insertStep(paired, 3, narrate('x')))).toEqual([
+      'n0',
+      'p1',
+      'a2',
+      'x',
+      'n3',
+      'p4',
+      'a5',
+    ]);
+  });
+
+  it('deletes a predict with its answer, from either step', () => {
+    expect(proseOf(deleteStep(paired, 1)!)).toEqual(['n0', 'n3', 'p4', 'a5']);
+    expect(proseOf(deleteStep(paired, 2)!)).toEqual(['n0', 'n3', 'p4', 'a5']);
+    expect(deleteStep(lessonOf(predictStep('p'), answerStep('a')), 1)).toBeNull();
+  });
+
+  it('duplicates the whole pair after itself', () => {
+    expect(proseOf(duplicateStep(paired, 2))).toEqual([
+      'n0',
+      'p1',
+      'a2',
+      'p1',
+      'a2',
+      'n3',
+      'p4',
+      'a5',
+    ]);
+  });
+
+  it('moves a pair as one, past a single step', () => {
+    expect(proseOf(moveStep(paired, 1, 2))).toEqual(['n0', 'n3', 'p1', 'a2', 'p4', 'a5']);
+    expect(proseOf(moveStep(paired, 2, 0))).toEqual(['p1', 'a2', 'n0', 'n3', 'p4', 'a5']);
+  });
+
+  it('never lands inside another pair: snaps past it in the move direction', () => {
+    // Down onto the a5 slot would split p4 and a5, so n3 goes after a5.
+    expect(proseOf(moveStep(paired, 3, 4))).toEqual(['n0', 'p1', 'a2', 'p4', 'a5', 'n3']);
+    // Up onto the a2 slot goes before p1.
+    expect(proseOf(moveStep(paired, 3, 2))).toEqual(['n0', 'n3', 'p1', 'a2', 'p4', 'a5']);
+    expect(proseOf(moveStep(paired, 1, 3))).toEqual(['n0', 'n3', 'p4', 'a5', 'p1', 'a2']);
+  });
+
+  it('a move that lands where the unit already is changes nothing', () => {
+    expect(moveStep(paired, 2, 1)).toBe(paired);
+    expect(moveStep(paired, 2, 2)).toBe(paired);
+  });
+
+  it('every move keeps each predict directly before its answer', () => {
+    const ok = (l: Lesson) =>
+      l.steps.every(
+        (s, i) =>
+          (s.kind !== 'predict' || l.steps[i + 1]?.kind === 'answer') &&
+          (s.kind !== 'answer' || l.steps[i - 1]?.kind === 'predict'),
+      );
+    for (let from = 0; from < paired.steps.length; from++)
+      for (let to = 0; to < paired.steps.length; to++)
+        expect(ok(moveStep(paired, from, to))).toBe(true);
+  });
+});
+
 describe('setStepKind', () => {
-  it('turns held-back rows into on-open rows on narrate and drops the answer', () => {
-    const predict: LessonStep = {
-      kind: 'predict',
-      prose: 'q',
-      actions: [
-        { kind: 'row', index: 1, when: 'reveal' },
-        { kind: 'row', index: 2, when: 'open' },
-      ],
-      choices: [{ text: 'x', right: true }],
-      answer: 'because',
-    };
-    const { step, heldRows } = setStepKind(predict, 'narrate');
-    expect(heldRows).toBe(1);
-    expect(step.kind).toBe('narrate');
-    expect(step.actions.map((a) => a.kind === 'row' && a.when)).toEqual(['open', 'open']);
-    expect(step.choices).toBeUndefined();
-    expect(step.answer).toBeUndefined();
+  it('narrate to predict inserts an empty answer after it', () => {
+    const out = setStepKind(lessonOf(narrate('a'), narrate('b')), 0, 'predict');
+    expect(kindsOf(out)).toBe('pan');
+    expect(out.steps[0]).toMatchObject({ kind: 'predict', prose: 'a', choices: [] });
   });
 
-  it('turns a held-back pulse into an on-open pulse too, and counts it', () => {
-    const predict: LessonStep = {
-      kind: 'predict',
-      prose: 'q',
-      actions: [{ kind: 'pulse', clock: 'clk', when: 'reveal' }],
-      answer: 'because',
-    };
-    const { step, heldRows } = setStepKind(predict, 'narrate');
-    expect(heldRows).toBe(1);
-    expect(step.actions).toEqual([{ kind: 'pulse', clock: 'clk', when: 'open' }]);
+  it('predict to narrate turns its answer into a narrate step, prose and actions kept', () => {
+    const l = lessonOf(
+      { ...predictStep('q', { kind: 'power', on: true }), revealFreely: true },
+      answerStep('because', { kind: 'row', index: 1 }),
+    );
+    const out = setStepKind(l, 0, 'narrate');
+    expect(out.steps).toEqual([
+      { kind: 'narrate', prose: 'q', actions: [{ kind: 'power', on: true }] },
+      { kind: 'narrate', prose: 'because', actions: [{ kind: 'row', index: 1 }] },
+    ]);
   });
 
-  it('gives a predict step empty choices and answer', () => {
-    const { step } = setStepKind(narrate('n'), 'predict');
-    expect(step).toMatchObject({ kind: 'predict', choices: [], answer: '' });
+  it('never sets an answer step, and a same-kind switch is no change', () => {
+    const l = lessonOf(predictStep('q'), answerStep('a'));
+    expect(setStepKind(l, 1, 'narrate')).toBe(l);
+    expect(setStepKind(l, 0, 'predict')).toBe(l);
+  });
+});
+
+describe('moveOutcomeActionsToAnswer', () => {
+  it('moves gate and pulse, with the input changes pending for the gate, to the answer', () => {
+    const gate: LessonAction = { kind: 'gate', n: 2 };
+    const pulse: LessonAction = { kind: 'pulse', clock: 'clk' };
+    const pending: LessonAction = { kind: 'row', index: 0 };
+    const l = lessonOf(
+      predictStep('q', pending, gate, { kind: 'highlight', components: ['y'] }, pulse),
+      answerStep('a', { kind: 'tab', tab: 'checks' }),
+    );
+    const out = moveOutcomeActionsToAnswer(l, 0);
+    expect(out.steps[0]!.actions.map((a) => a.kind)).toEqual(['highlight']);
+    expect(out.steps[1]!.actions).toEqual([pending, gate, pulse, { kind: 'tab', tab: 'checks' }]);
+  });
+
+  it('keeps setup that comes after the last gate on the question', () => {
+    const gate: LessonAction = { kind: 'gate', n: 1 };
+    const setup: LessonAction = { kind: 'inputs', set: { a: 1 } };
+    const l = lessonOf(predictStep('q', gate, setup), answerStep('a'));
+    const out = moveOutcomeActionsToAnswer(l, 0);
+    expect(out.steps[0]!.actions).toEqual([setup]);
+    expect(out.steps[1]!.actions).toEqual([gate]);
+  });
+
+  it('is no change without such actions or off a pair', () => {
+    const l = lessonOf(predictStep('q', { kind: 'row', index: 0 }), answerStep('a'), narrate('n'));
+    expect(moveOutcomeActionsToAnswer(l, 0)).toBe(l);
+    expect(moveOutcomeActionsToAnswer(l, 2)).toBe(l);
   });
 });
 
 describe('actions', () => {
   it('a row action stores the row values', () => {
-    expect(rowAction(2, rows, 'reveal')).toEqual({
-      kind: 'row',
-      index: 2,
-      set: [1, 1],
-      when: 'reveal',
-    });
+    expect(rowAction(2, rows)).toEqual({ kind: 'row', index: 2, set: [1, 1] });
   });
 
-  it('a new row follows the last applied one, clamped, and is held back on predict', () => {
-    const p = newStep('predict');
-    expect(defaultAction('row', p, rows, 0)).toMatchObject({ index: 1, when: 'reveal' });
-    expect(defaultAction('row', newStep('narrate'), rows, 5)).toMatchObject({
-      index: 2,
-      when: 'open',
-    });
-    expect(defaultAction('highlight', p, rows, -1)).toEqual({ kind: 'highlight', components: [] });
+  it('a new row follows the last applied one, clamped', () => {
+    expect(defaultAction('row', rows, 0)).toMatchObject({ index: 1 });
+    expect(defaultAction('row', rows, 5)).toMatchObject({ index: 2 });
+    expect(defaultAction('highlight', rows, -1)).toEqual({ kind: 'highlight', components: [] });
   });
 
-  it('a new pulse takes the first clock, held back on predict', () => {
-    expect(defaultAction('pulse', newStep('predict'), rows, 0, ['clk', 'c2'])).toEqual({
-      kind: 'pulse',
-      clock: 'clk',
-      when: 'reveal',
-    });
-    expect(defaultAction('pulse', newStep('narrate'), rows, 0)).toEqual({
-      kind: 'pulse',
-      clock: '',
-      when: 'open',
-    });
+  it('a new pulse takes the first clock; inputs start empty; a gate steps once', () => {
+    expect(defaultAction('pulse', rows, 0, ['clk', 'c2'])).toEqual({ kind: 'pulse', clock: 'clk' });
+    expect(defaultAction('pulse', rows, 0)).toEqual({ kind: 'pulse', clock: '' });
+    expect(defaultAction('inputs', rows, 0)).toEqual({ kind: 'inputs', set: {} });
+    expect(defaultAction('gate', rows, 0)).toEqual({ kind: 'gate', n: 1 });
   });
 
   it('finds the last row applied up to a step', () => {
     const l = lessonOf(
-      narrate('a', { kind: 'row', index: 0, when: 'open' }),
+      narrate('a', { kind: 'row', index: 0 }),
       narrate('b'),
-      narrate('c', { kind: 'row', index: 2, when: 'open' }),
+      narrate('c', { kind: 'row', index: 2 }),
     );
     expect(lastRowBefore(l, 1)).toBe(0);
     expect(lastRowBefore(l, 2)).toBe(2);
@@ -213,15 +314,19 @@ describe('row renumbering', () => {
   });
 
   const refs = lessonOf(
-    narrate(
-      'a',
-      { kind: 'row', index: 0, when: 'open' },
-      { kind: 'row', index: 1, when: 'open' },
-      { kind: 'row', index: 2, when: 'open' },
-    ),
+    narrate('a', { kind: 'row', index: 0 }, { kind: 'row', index: 1 }, { kind: 'row', index: 2 }),
     narrate('b'),
   );
   const indexes = (l: Lesson) => l.steps[0]!.actions.map((a) => a.kind === 'row' && a.index);
+
+  it('leaves inputs actions alone', () => {
+    const l = lessonOf(narrate('a', { kind: 'inputs', set: { a: 1 } }, { kind: 'row', index: 2 }));
+    const out = renumberRows(l, { at: 0, delta: 1 });
+    expect(out.steps[0]!.actions).toEqual([
+      { kind: 'inputs', set: { a: 1 } },
+      { kind: 'row', index: 3 },
+    ]);
+  });
 
   it('shifts references at or after an insert', () => {
     expect(indexes(renumberRows(refs, { at: 1, delta: 1 }))).toEqual([0, 2, 3]);
@@ -250,5 +355,29 @@ describe('play warning', () => {
       'Playing with 2 flagged steps (2, 5): a missing row is skipped and announced as missing',
     );
     expect(playWarningText([3])).toContain('1 flagged step (3)');
+  });
+});
+
+describe('step fields', () => {
+  const base: LessonStep = { kind: 'predict', prose: 'q', actions: [] };
+
+  it('sets a headline or notes and drops the key when emptied', () => {
+    const set = withStepText(base, 'headline', 'Watch Y');
+    expect(set.headline).toBe('Watch Y');
+    expect(withStepText(set, 'headline', '')).toEqual(base);
+    expect(withStepText(base, 'notes', 'a ')).toEqual({ ...base, notes: 'a ' });
+  });
+
+  it('stores Panel as no placement, keeps a callout part', () => {
+    expect(withNarration({ ...base, narr: { at: 'caption' } }, 'panel')).toEqual(base);
+    expect(withNarration(base, 'caption').narr).toEqual({ at: 'caption' });
+    expect(withNarration(base, 'callout', 'g1').narr).toEqual({ at: 'callout', part: 'g1' });
+    expect(withNarration(base, 'callout').narr).toEqual({ at: 'callout' });
+  });
+
+  it('reveal freely only on a predict step, off removes it', () => {
+    expect(withRevealFreely(base, true).revealFreely).toBe(true);
+    expect(withRevealFreely({ ...base, revealFreely: true }, false)).toEqual(base);
+    expect(withRevealFreely({ ...base, kind: 'narrate' }, true).revealFreely).toBeUndefined();
   });
 });

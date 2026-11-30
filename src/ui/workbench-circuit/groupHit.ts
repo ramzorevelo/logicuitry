@@ -37,7 +37,9 @@ export function groupHandleAt(q: GroupHandleQuery, world: Vec2): string | undefi
     })
     .sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h);
   for (const { group, rect } of candidates) {
-    if (onBorder(rect, world, q.tol)) return group.id;
+    // A finger's reach on a small group would leave no interior to start a lasso in.
+    const tol = Math.min(q.tol, Math.min(rect.w, rect.h) / 4);
+    if (onBorder(rect, world, tol)) return group.id;
     if (onName(q.nameBox(group, rect), world, q.tol)) return group.id;
   }
   return undefined;

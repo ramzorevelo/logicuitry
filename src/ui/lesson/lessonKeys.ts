@@ -1,4 +1,3 @@
-import { hasReveal } from '../../core/lesson';
 import { isPanelKeyTarget, type KeyTarget } from '../panelKeys';
 import { useLessonStore } from './lessonStore';
 
@@ -22,11 +21,12 @@ function inLessonPanel(target: EventTarget | null): boolean {
 
 /**
  * PageDown/PageUp step a playing lesson (a clicker sends them, so a focused
- * panel button must not swallow them) and never scroll. Enter reveals ahead of
- * smart connect; inside the lesson panel it is always the lesson's, since a
- * clicked chip or Next keeps focus and would otherwise take it. Elsewhere a
- * focused button or a side panel keeps its own Enter, and Enter on a step with
- * no reveal goes on to the board. True when the key was the lesson's.
+ * panel button must not swallow them) and never scroll. Enter on a predict step
+ * reveals, which is Next onto its answer, ahead of smart connect; inside the
+ * lesson panel it is always the lesson's, since a clicked chip or Next keeps
+ * focus and would otherwise take it. Elsewhere a focused button or a side panel
+ * keeps its own Enter, and Enter on any other step goes on to the board. True
+ * when the key was the lesson's.
  */
 export function handleLessonKey(e: LessonKeyEvent): boolean {
   const run = useLessonStore.getState();
@@ -46,15 +46,15 @@ export function handleLessonKey(e: LessonKeyEvent): boolean {
     return true;
   }
   if (e.key !== 'Enter') return false;
-  const step = run.lesson.steps[run.step];
+  const onQuestion = run.lesson.steps[run.step]?.kind === 'predict';
   if (inLessonPanel(e.target)) {
     e.preventDefault();
-    run.reveal();
+    if (onQuestion) run.next();
     return true;
   }
   if (tag === 'BUTTON' || isPanelKeyTarget(e.target as KeyTarget | null, e.key)) return false;
-  if (!step || !hasReveal(step)) return false;
+  if (!onQuestion) return false;
   e.preventDefault();
-  run.reveal();
+  run.next();
   return true;
 }

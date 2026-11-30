@@ -29,6 +29,27 @@ describe('mergeMenus', () => {
     expect(mergeMenus(shell, workbench).map((m) => m.id)).toEqual(['file', 'edit', 'help']);
   });
 
+  it('puts Machine where Simulate sits, before Settings and Help', () => {
+    const shell: Menu[] = [
+      { id: 'help', items: [cmd('about')] },
+      { id: 'settings', items: [cmd('prefs')] },
+    ];
+    const states: Menu[] = [
+      { id: 'machine', items: [cmd('clock')] },
+      { id: 'edit', items: [cmd('undo')] },
+      { id: 'view', items: [cmd('fit')] },
+      { id: 'file', items: [cmd('save')] },
+    ];
+    expect(mergeMenus(shell, states).map((m) => m.id)).toEqual([
+      'file',
+      'edit',
+      'view',
+      'machine',
+      'settings',
+      'help',
+    ]);
+  });
+
   it('concatenates same-id menus with a rule between them', () => {
     const a: Menu[] = [{ id: 'view', items: [cmd('zoom')] }];
     const b: Menu[] = [{ id: 'view', items: [cmd('theme')] }];

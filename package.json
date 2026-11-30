@@ -1,6 +1,6 @@
 {
   "name": "logicuitry",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src scripts && prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "lint": "eslint --quiet src scripts && prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "lint:typed": "eslint -c eslint.typed.config.mjs src",
+    "audit:phone": "node scripts/phone-audit.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "check:offline": "node scripts/check-offline.mjs",
     "tauri": "tauri"
@@ -41,6 +43,8 @@
     "@vitejs/plugin-react": "4.7.0",
     "eslint": "9.39.5",
     "eslint-config-prettier": "9.1.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "fast-check": "4.11.0",
     "prettier": "3.4.2",
     "sharp": "0.35.5",
     "tsx": "4.20.6",

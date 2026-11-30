@@ -11,6 +11,7 @@ import type { MenuCommand } from '../menu/menuModel';
 
 /** Edit-menu command ids the bar offers, in the order a thumb meets them. */
 const ACTIONS = [
+  'rename',
   'connect',
   'convertBubble',
   'delete',
@@ -24,6 +25,7 @@ const ACTIONS = [
 ] as const;
 
 const LABELS: Record<string, string> = {
+  rename: 'Rename',
   connect: 'Connect',
   convertBubble: 'Bubble ⇄ NOT',
   delete: 'Delete',
@@ -40,6 +42,7 @@ export function SelectionActionBar({ visible }: { visible: boolean }) {
   // Hooks cannot be called in a loop over a dynamic list, and the id set is
   // fixed, so each is looked up by name.
   const cmds: (MenuCommand | undefined)[] = [
+    useMenuCommand('edit', 'rename'),
     useMenuCommand('edit', 'connect'),
     useMenuCommand('edit', 'convertBubble'),
     useMenuCommand('edit', 'delete'),

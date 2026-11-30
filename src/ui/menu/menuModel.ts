@@ -41,6 +41,9 @@ export const MENU_ORDER = [
   'edit',
   'view',
   'simulate',
+  // States' stand-in for Simulate: the two are never on the bar together.
+  'machine',
+  'breadboard',
   'challenge',
   'lesson',
   'settings',
@@ -53,6 +56,8 @@ export const MENU_LABELS: Record<MenuId, string> = {
   edit: 'Edit',
   view: 'View',
   simulate: 'Simulate',
+  machine: 'Machine',
+  breadboard: 'Breadboard',
   challenge: 'Challenge',
   lesson: 'Lesson',
   settings: 'Settings',

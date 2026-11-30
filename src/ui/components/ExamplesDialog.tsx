@@ -30,6 +30,7 @@ import {
   highlightSegments,
   sectionInView,
   sectionize,
+  withBestMatch,
   type ExampleEntry,
 } from './exampleIndex';
 import { holdTipPosition } from './HoldTip';
@@ -115,7 +116,10 @@ export function ExamplesDialog({
   // Keyed on the terms, not the text: a trailing space must not rescroll the list.
   const termKey = filterTerms(query).join(' ');
   const terms = useMemo(() => (termKey ? termKey.split(' ') : []), [termKey]);
-  const sections = useMemo(() => sectionize(ENTRIES, SECTION_ORDER, terms), [terms]);
+  const sections = useMemo(
+    () => withBestMatch(sectionize(ENTRIES, SECTION_ORDER, terms), terms),
+    [terms],
+  );
   const shown = useMemo(() => sections.filter((s) => s.entries.length > 0), [sections]);
   const visible = useMemo(() => shown.flatMap((s) => s.entries), [shown]);
   const [previewKey, setPreviewKey] = useState<string | null>(null);

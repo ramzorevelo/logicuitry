@@ -12,6 +12,7 @@ export interface SchematicSignals {
   pinSignal: RenderParams['pinSignal'];
   pinRawValue?: RenderParams['pinRawValue'];
   heldOf?: RenderParams['heldOf'];
+  throwOf?: RenderParams['throwOf'];
 }
 
 /**
@@ -22,7 +23,11 @@ export function schematicPicture(
   theme: Theme,
   circuit: Circuit,
   chipLib: ChipLibrary,
-  opts: { grid: boolean; signals?: SchematicSignals | undefined },
+  opts: {
+    grid: boolean;
+    signals?: SchematicSignals | undefined;
+    lessonHighlight?: ReadonlySet<string> | undefined;
+  },
 ): ExportPicture | null {
   const bounds = circuitDrawnBounds(circuit, chipLib, theme);
   if (!bounds) return null;
@@ -46,6 +51,8 @@ export function schematicPicture(
           pinSignal: opts.signals?.pinSignal ?? UNPOWERED,
           ...(opts.signals?.pinRawValue ? { pinRawValue: opts.signals.pinRawValue } : {}),
           ...(opts.signals?.heldOf ? { heldOf: opts.signals.heldOf } : {}),
+          ...(opts.signals?.throwOf ? { throwOf: opts.signals.throwOf } : {}),
+          ...(opts.lessonHighlight ? { lessonHighlight: opts.lessonHighlight } : {}),
           grid: theme.gridSchematic,
           hideGrid: !opts.grid,
           dpr,

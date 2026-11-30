@@ -2,18 +2,16 @@ import { create } from 'zustand';
 import type { Lesson, LessonDockTab } from '../../core/model/types';
 import {
   autoplayMove,
-  autoplayPhase,
   autoplaySeconds,
   advanceOps,
-  hasReveal,
-  pageDownAction,
+  ownOpCount,
+  predictOf,
   replayPlan,
   pulseSkippedText,
   rowMissingText,
   rowWhileOffText,
   stepDockTab,
   stepHighlight,
-  stepOps,
   stepTab,
   type BoardOp,
 } from '../../core/lesson';
@@ -22,9 +20,7 @@ import { useCircuitStore, type DockTab } from '../workbench-circuit/circuitStore
 interface LessonState {
   lesson: Lesson | null;
   step: number;
-  /** Steps whose answer is showing. */
-  revealed: ReadonlySet<number>;
-  /** Chip index the class picked, by step. */
+  /** Chip index the class picked, by predict step; its answer step reads it from there. */
   picked: ReadonlyMap<number, number>;
   /** Rows the current step skipped, as shown in its "This step" box. */
   notes: readonly string[];
@@ -37,7 +33,7 @@ interface LessonState {
   autoplay: boolean;
   /** Seconds a step, overriding each step's own time; 0 = as authored. */
   autoplayPace: number;
-  /** Autoplay holds on a question until a person reveals it. */
+  /** Autoplay holds on a question until a person moves on. */
   autoplayWait: boolean;
   /** Wall-clock ms when the countdown runs out, and its length; null while holding. */
   autoplayDeadline: number | null;
@@ -54,10 +50,10 @@ interface LessonState {
     opts?: { fromEditor?: boolean; keepDock?: boolean },
   ) => void;
   close: () => void;
+  /** From a predict step this is its Reveal: the answer is the next step. */
   next: () => void;
   back: () => void;
   jump: (k: number) => void;
-  reveal: () => void;
   pageDown: () => void;
   pageUp: () => void;
   pick: (chip: number) => void;
@@ -89,7 +85,6 @@ function restoreDockAtStart(): void {
 const CLOSED = {
   lesson: null,
   step: 0,
-  revealed: new Set<number>(),
   picked: new Map<number, number>(),
   notes: [],
   analyzePending: false,
@@ -105,8 +100,50 @@ const clearAutoplayTimer = () => {
   autoplayTimer = undefined;
 };
 
-function applyOp(op: BoardOp, notes: string[]): void {
-  const c = circuit();
+/** The circuit store a replay drives: the app's, or a hidden one drawing step thumbnails. */
+export type CircuitGetter = () => ReturnType<typeof useCircuitStore.getState>;
+
+export const INPUTS_WHILE_OFF_TEXT = 'Set inputs skipped: the board is off';
+
+export function inputsSkippedText(names: readonly string[]): string {
+  return `Set inputs skipped ${names.join(', ')}: not an input on this board`;
+}
+
+export type GateNoteReason = 'off' | 'running' | 'settled';
+
+export function gateSkippedText(why: GateNoteReason): string {
+  const reason = {
+    off: 'the board is off',
+    running: 'Run is on, so time is already moving',
+    settled: 'nothing is changing on the board',
+  }[why];
+  return `Gate steps skipped: ${reason}`;
+}
+
+export function gateStoppedText(done: number, n: number): string {
+  return `Gate steps: the board settled after ${done} of ${n}`;
+}
+
+const labelOf = (store: CircuitGetter, id: string): string =>
+  store().board.components.find((x) => x.id === id)?.label || id;
+
+function applyGate(n: number, notes: string[], store: CircuitGetter): void {
+  const c = store();
+  if (!c.powered || c.running) {
+    notes.push(gateSkippedText(c.powered ? 'running' : 'off'));
+    return;
+  }
+  let done = 0;
+  while (done < n && store().canStep()) {
+    store().gateStep();
+    done++;
+  }
+  if (done === 0) notes.push(gateSkippedText('settled'));
+  else if (done < n) notes.push(gateStoppedText(done, n));
+}
+
+function applyOp(op: BoardOp, notes: string[], store: CircuitGetter): void {
+  const c = store();
   switch (op.op) {
     case 'power':
       if (c.powered !== op.on) c.power();
@@ -115,24 +152,37 @@ function applyOp(op: BoardOp, notes: string[]): void {
       if (c.timing.mode === op.mode) return;
       const wasPowered = c.powered;
       c.setSessionTiming(op.mode);
-      if (wasPowered) circuit().power();
+      if (wasPowered) store().power();
       return;
     }
     case 'row':
-      if (circuit().applySequenceRow(op.index, true)) return;
-      notes.push(circuit().powered ? rowMissingText(op.index) : rowWhileOffText(op.index));
+      if (store().applySequenceRow(op.index, op.settle)) return;
+      notes.push(store().powered ? rowMissingText(op.index) : rowWhileOffText(op.index));
       return;
-    case 'pulse': {
-      const result = circuit().pulseClockOnce(op.clock);
-      const label = circuit().board.components.find((x) => x.id === op.clock)?.label;
-      if (result !== 'ok') notes.push(pulseSkippedText(label || op.clock, result));
+    case 'inputs': {
+      const skipped = store().applyLessonInputs(op.set, op.settle);
+      if (skipped === null) notes.push(INPUTS_WHILE_OFF_TEXT);
+      else if (skipped.length > 0)
+        notes.push(inputsSkippedText(skipped.map((id) => labelOf(store, id))));
+      return;
     }
+    case 'pulse': {
+      const result = store().pulseClockOnce(op.clock);
+      if (result !== 'ok') notes.push(pulseSkippedText(labelOf(store, op.clock), result));
+      return;
+    }
+    case 'gate':
+      applyGate(op.n, notes, store);
+      return;
+    case 'settle':
+      if (store().canSettle()) store().settle();
   }
 }
 
-function applyOps(ops: readonly BoardOp[]): string[] {
+/** Board ops as Play applies them; returns the notes for what was skipped. */
+export function applyOps(ops: readonly BoardOp[], store: CircuitGetter = circuit): string[] {
   const notes: string[] = [];
-  for (const op of ops) applyOp(op, notes);
+  for (const op of ops) applyOp(op, notes, store);
   return notes;
 }
 
@@ -149,16 +199,12 @@ function onBoardTab(): void {
 export function showStepOnBoard(
   lesson: Lesson,
   k: number,
-  showAnswer: boolean,
   opts?: { keepDock?: boolean },
 ): string[] {
   onBoardTab();
   circuit().resetForLesson();
-  const plan = replayPlan(lesson, k, showAnswer);
-  const step = lesson.steps[k];
-  const own = step
-    ? stepOps(step, 'open').length + (showAnswer ? stepOps(step, 'reveal').length : 0)
-    : 0;
+  const plan = replayPlan(lesson, k);
+  const own = ownOpCount(lesson, k);
   applyOps(plan.ops.slice(0, plan.ops.length - own));
   const notes = applyOps(plan.ops.slice(plan.ops.length - own));
   circuit().setLessonHighlight(plan.highlight);
@@ -184,39 +230,35 @@ export function restoreBoardAfterLesson(): void {
   const c = circuit();
   c.setLessonHighlight([]);
   const saved = c.board.timing.mode;
-  if (c.timing.mode !== saved) applyOp({ op: 'timing', mode: saved }, []);
+  if (c.timing.mode !== saved) applyOp({ op: 'timing', mode: saved }, [], circuit);
 }
 
 export const useLessonStore = create<LessonState>((set, get) => {
-  const replayTo = (lesson: Lesson, k: number, showAnswer: boolean) => {
-    const notes = showStepOnBoard(lesson, k, showAnswer);
-    const revealed = new Set<number>();
-    for (let i = 0; i < k; i++) if (hasReveal(lesson.steps[i]!)) revealed.add(i);
-    if (showAnswer) revealed.add(k);
-    set({ step: k, revealed, notes });
+  const replayTo = (lesson: Lesson, k: number) => {
+    const notes = showStepOnBoard(lesson, k);
+    set({ step: k, notes });
   };
 
   /** (Re)starts the countdown for where the lesson now stands. */
   const armAutoplay = () => {
     clearAutoplayTimer();
-    const { lesson, step, revealed, autoplay, autoplayPace, autoplayWait } = get();
+    const { lesson, step, autoplay, autoplayPace, autoplayWait } = get();
     const current = lesson?.steps[step];
     if (!autoplay || !lesson || !current) return;
-    const shown = revealed.has(step);
-    const move = autoplayMove(lesson, step, shown, autoplayWait);
-    if (move === 'hold') {
+    if (autoplayMove(lesson, step, autoplayWait) === 'hold') {
       set({ autoplayDeadline: null, autoplayTotalMs: 0 });
       return;
     }
-    const ms = autoplaySeconds(current, autoplayPhase(current, shown), autoplayPace) * 1000;
+    const p = predictOf(lesson.steps, step);
+    const question = p === undefined ? undefined : lesson.steps[p];
+    const ms = autoplaySeconds(current, autoplayPace, question) * 1000;
     set({ autoplayDeadline: Date.now() + ms, autoplayTotalMs: ms });
     autoplayTimer = setTimeout(() => {
       autoplayTimer = undefined;
       const st = get();
       if (!st.autoplay || !st.lesson) return;
-      const now = autoplayMove(st.lesson, st.step, st.revealed.has(st.step), st.autoplayWait);
-      if (now === 'reveal') st.reveal();
-      else if (now === 'next') st.next();
+      const now = autoplayMove(st.lesson, st.step, st.autoplayWait);
+      if (now === 'next') st.next();
       else if (now === 'end') st.stopAutoplay();
     }, ms);
   };
@@ -224,7 +266,6 @@ export const useLessonStore = create<LessonState>((set, get) => {
   return {
     lesson: null,
     step: 0,
-    revealed: new Set(),
     picked: new Map(),
     notes: [],
     analyzePending: false,
@@ -261,7 +302,7 @@ export const useLessonStore = create<LessonState>((set, get) => {
       if (!opts?.fromEditor && !opts?.keepDock) rememberDockAtStart();
       get().stopAutoplay();
       set({ lesson, picked: new Map(), fromEditor: opts?.fromEditor ?? false });
-      replayTo(lesson, k, false);
+      replayTo(lesson, k);
     },
 
     close: () => {
@@ -291,40 +332,24 @@ export const useLessonStore = create<LessonState>((set, get) => {
     },
 
     jump: (k) => {
-      const { lesson, revealed } = get();
+      const { lesson } = get();
       if (!lesson || k < 0 || k >= lesson.steps.length) return;
       get().stopAutoplay();
       circuit().clearTransientError();
-      replayTo(lesson, k, revealed.has(k));
+      replayTo(lesson, k);
       // A compile error raised by the replay says why the board is off; keep it.
       if (circuit().error) return;
       const paused = circuit().powered ? ': the sim is paused' : '';
       useCircuitStore.setState({ error: `lesson: Replayed to step ${k + 1}${paused}` });
     },
 
-    reveal: () => {
-      const { lesson, step, revealed, notes } = get();
-      const current = lesson?.steps[step];
-      if (!current || !hasReveal(current) || revealed.has(step)) return;
-      circuit().clearTransientError();
-      onBoardTab();
-      const skipped = applyOps(stepOps(current, 'reveal'));
-      set({ revealed: new Set([...revealed, step]), notes: [...notes, ...skipped] });
-      armAutoplay();
-    },
-
-    pageDown: () => {
-      const { lesson, step, revealed } = get();
-      if (!lesson) return;
-      const action = pageDownAction(lesson, step, revealed.has(step));
-      if (action === 'reveal') get().reveal();
-      else if (action === 'next') get().next();
-    },
+    pageDown: () => get().next(),
 
     pageUp: () => get().back(),
 
     pick: (chip) => {
-      const { step, picked } = get();
+      const { lesson, step, picked } = get();
+      if (lesson?.steps[step]?.kind !== 'predict') return;
       const next = new Map(picked);
       if (next.get(step) === chip) next.delete(step);
       else next.set(step, chip);

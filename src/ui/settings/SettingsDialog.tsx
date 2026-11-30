@@ -14,6 +14,7 @@ import {
   type ThemeName,
 } from '../../render/theme';
 import { isDesktop } from '../../io/platform';
+import { BREADBOARD_ENABLED } from '../../io/features';
 import { DEFAULT_PREFS, usePrefsStore, type Prefs } from '../prefs';
 import { clearSession } from '../../io/sessionStore';
 
@@ -165,6 +166,8 @@ export function SettingsDialog({ onClose }: Props) {
         {check('fitOnOpen', 'Fit the board to the window when it opens')}
         {check('confirmReplaceBoard', 'Ask before replacing a board with unsaved edits')}
         {check('embedChips', 'Save boards with the chips they use')}
+        {BREADBOARD_ENABLED &&
+          check('breadboardRailGap', 'Split the rails of a new full breadboard at the middle')}
 
         {/* Meaningless in a browser, where updates come from the service
             worker, so they are not shown there at all. */}

@@ -267,9 +267,10 @@ function crossingCount(pts: readonly Vec2[], obs: RouteObstacles): number {
  *  segments) -- tries both elbow orientations, a two-elbow (Z) detour, then
  *  a few mid-coordinate-shifted two-elbow variants on BOTH axes (x-shifted
  *  for a horizontal-flow detour, y-shifted for a vertical-flow one; nearest
- *  grid step first, both signs) to dodge a collinear overlap, then just gives up and
- *  returns the naive route (per the spec's "simple two-elbow, instructor
- *  tidies afterward" stance -- not full pathfinding). Body-avoidance for the
+ *  grid step first, both signs) to dodge a collinear overlap; when none of
+ *  those clears the bodies, detours round the blocking bodies' edges, and only
+ *  then gives up and returns the naive route, which the caller flags as
+ *  unclear (not full pathfinding: that is Tidy's job). Body-avoidance for the
  *  common adjacent-gates / one-obstacle-hop cases (P2.1, M4.2); wire-overlap
  *  avoidance for the common several-parallel-wires case (M4.5); neither is
  *  exhaustive. A candidate that clears both wins outright (with
@@ -368,7 +369,98 @@ function routeWithStub(
     if (fewest) return fewest.pts;
   } else for (const c of pool) if (clean(c)) return c.pts;
   for (const c of pool) if (clearsBody(c)) return c.pts;
+  // Every candidate runs both stubs, so one that meets a body leaves nothing to search for.
+  if (crossesBody([a, pa], obs) || crossesBody([pb, b], obs)) return best.pts;
+  let blockers = bodiesCrossed(pool, obs);
+  for (let round = 0; round < DETOUR_ROUNDS && blockers.length > 0; round++) {
+    const detours = detourCandidates(pa, pb, blockers, grid).map(join);
+    const found = shortestClear(
+      detours.filter((c) => !hasCollinearReversal(c.raw)),
+      obs,
+    );
+    if (found) return found.pts;
+    const more = bodiesCrossed(detours, obs, blockers);
+    if (more.length === blockers.length) break;
+    blockers = more;
+  }
   return best.pts;
+}
+
+/** A second round adds the bodies the first round's detours ran into: a part
+ *  standing just beside the one in the way. */
+const DETOUR_ROUNDS = 2;
+
+/** Blocking bodies a detour round goes round; more, and the candidate count
+ *  (square in this) would cost a visible frame on a crowded board. */
+const MAX_BLOCKERS = 8;
+
+/** Bodies any of `cands` runs through, after `seed`, capped at MAX_BLOCKERS. */
+function bodiesCrossed(
+  cands: readonly { pts: Vec2[] }[],
+  obs: RouteObstacles,
+  seed: readonly Rect[] = [],
+): Rect[] {
+  const found = new Set<Rect>(seed);
+  for (const c of cands) {
+    someNear(obs.bodies, c.pts, (p, q, r) => {
+      if (found.size < MAX_BLOCKERS && segmentCrossesRect(p, q, r)) found.add(r);
+      return false;
+    });
+    if (found.size >= MAX_BLOCKERS) break;
+  }
+  return [...found];
+}
+
+/** Joins of the two stub ends that go round `blockers`: a Z or U on a line one
+ *  grid step outside a body edge, and a route turning round a body's corner.
+ *  The cheap list only shifts the middle leg by fixed steps, so a body wider
+ *  than ten steps, or one sitting across both stub ends, had no way round. */
+function detourCandidates(pa: Vec2, pb: Vec2, blockers: readonly Rect[], grid: number): Vec2[][] {
+  const xs = new Set([pa.x, pb.x]);
+  const ys = new Set([pa.y, pb.y]);
+  for (const r of blockers) {
+    xs.add(Math.floor(r.x / grid) * grid - grid);
+    xs.add(Math.ceil((r.x + r.w) / grid) * grid + grid);
+    ys.add(Math.floor(r.y / grid) * grid - grid);
+    ys.add(Math.ceil((r.y + r.h) / grid) * grid + grid);
+  }
+  const out: Vec2[][] = [];
+  for (const x of xs) out.push([pa, { x, y: pa.y }, { x, y: pb.y }, pb]);
+  for (const y of ys) out.push([pa, { x: pa.x, y }, { x: pb.x, y }, pb]);
+  for (const x of xs)
+    for (const y of ys) {
+      out.push([pa, { x, y: pa.y }, { x, y }, { x: pb.x, y }, pb]);
+      out.push([pa, { x: pa.x, y }, { x, y }, { x, y: pb.y }, pb]);
+    }
+  return out;
+}
+
+/** The shortest of `cands` clearing every body, one off every wire first, then
+ *  fewest bends; undefined when none clears. */
+function shortestClear<T extends { pts: Vec2[] }>(
+  cands: readonly T[],
+  obs: RouteObstacles,
+): T | undefined {
+  let best: T | undefined;
+  let bestScore = Infinity;
+  for (const c of cands) {
+    const score =
+      polylineLength(c.pts) + c.pts.length + (overlapsWire(c.pts, obs) ? OVERLAP_PENALTY : 0);
+    if (score >= bestScore || crossesBody(c.pts, obs)) continue;
+    best = c;
+    bestScore = score;
+  }
+  return best;
+}
+
+/** Large enough that any route clear of wires beats one lying along a wire. */
+const OVERLAP_PENALTY = 1e9;
+
+function polylineLength(pts: readonly Vec2[]): number {
+  let n = 0;
+  for (let i = 0; i < pts.length - 1; i++)
+    n += Math.abs(pts[i + 1]!.x - pts[i]!.x) + Math.abs(pts[i + 1]!.y - pts[i]!.y);
+  return n;
 }
 
 /** routeWithStub, dropping a nested wire's lane when every route out to it meets a body: one
@@ -485,6 +577,23 @@ export function computeWireRoutes(
   grid: number,
   reuse?: RouteReuse,
 ): Map<string, Vec2[]> {
+  return computeWireRouting(wires, resolveEnd, boundsById, grid, reuse).routes;
+}
+
+export interface WireRouting {
+  routes: Map<string, Vec2[]>;
+  /** Wires whose route still runs through a body: no candidate cleared it. */
+  unclear: Set<string>;
+}
+
+/** `computeWireRoutes`, plus the wires it could not route clear of every body. */
+export function computeWireRouting(
+  wires: readonly Wire[],
+  resolveEnd: (end: WireEnd) => Vec2 | undefined,
+  boundsById: ReadonlyMap<string, Rect>,
+  grid: number,
+  reuse?: RouteReuse,
+): WireRouting {
   const obs = routeObstacles([...boundsById.values()], [], grid);
   const sideOf = (end: WireEnd, at: Vec2): Side | undefined =>
     end.kind === 'pin' ? pinExitSide(at, boundsById.get(end.component)) : undefined;
@@ -496,6 +605,7 @@ export function computeWireRoutes(
   const stub = PIN_STUB * grid;
   const nest = nestWrappedEnds(placed, stub, NEST_LANE * grid);
   const computed = new Map<string, Vec2[]>();
+  const unclear = new Set<string>();
   for (const i of nest.order) {
     const { wire, a, b, from, to } = placed[i]!;
     // A wire with stored bends re-elbows through them (orthogonalPolyline)
@@ -526,10 +636,62 @@ export function computeWireRoutes(
         ? stored
         : routeAround(a, b, obs, grid, prefer));
     computed.set(wire.id, pts);
+    // Checked on the result, not inside the router: a kept route can be under a body too.
+    if (crossesBody(pts, obs)) unclear.add(wire.id);
     addWireObstacle(obs, pts);
   }
   // Board order, whatever order they were routed in: callers draw in map order.
-  return new Map(placed.map(({ wire }) => [wire.id, computed.get(wire.id)!]));
+  return {
+    routes: new Map(placed.map(({ wire }) => [wire.id, computed.get(wire.id)!])),
+    unclear,
+  };
+}
+
+/** True when every point of a route is the same point: two pins abutting. */
+export function isZeroLength(pts: readonly Vec2[]): boolean {
+  const p = pts[0];
+  return !!p && pts.every((q) => q.x === p.x && q.y === p.y);
+}
+
+/** The pieces of `pts` inside `rect`'s interior: what a body hides of a wire.
+ *  A run along an edge is not hidden, so it is not returned. */
+export function clipPolylineToRect(pts: readonly Vec2[], rect: Rect): [Vec2, Vec2][] {
+  const out: [Vec2, Vec2][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const piece = clipSegmentToRect(pts[i]!, pts[i + 1]!, rect);
+    if (piece) out.push(piece);
+  }
+  return out;
+}
+
+/** Liang-Barsky clip to the closed rect, kept only when its middle is strictly inside. */
+function clipSegmentToRect(p: Vec2, q: Vec2, r: Rect): [Vec2, Vec2] | undefined {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  let t0 = 0;
+  let t1 = 1;
+  const edges: [number, number][] = [
+    [-dx, p.x - r.x],
+    [dx, r.x + r.w - p.x],
+    [-dy, p.y - r.y],
+    [dy, r.y + r.h - p.y],
+  ];
+  for (const [den, num] of edges) {
+    if (den === 0) {
+      if (num < 0) return undefined;
+      continue;
+    }
+    const t = num / den;
+    if (den < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 >= t1) return undefined;
+  }
+  const a = { x: p.x + dx * t0, y: p.y + dy * t0 };
+  const b = { x: p.x + dx * t1, y: p.y + dy * t1 };
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  const inside = mx > r.x && mx < r.x + r.w && my > r.y && my < r.y + r.h;
+  return inside ? [a, b] : undefined;
 }
 
 /** Grid steps between the lanes of wires nested round one edge: a gate's pin pitch. One step

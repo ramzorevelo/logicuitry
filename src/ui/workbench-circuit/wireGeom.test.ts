@@ -6,7 +6,10 @@ import {
   pinExitSide,
   simplifyPolyline,
   alignDeltas,
+  clipPolylineToRect,
   computeWireRoutes,
+  computeWireRouting,
+  isZeroLength,
   nestWrappedEnds,
   type PlacedWire,
   cornerBeatsSegment,
@@ -202,11 +205,77 @@ describe('routeAvoiding', () => {
     expect(result).toEqual([p(0, 0), p(21, 0), p(21, 10), p(10, 10)]);
     expect(routeOverlapsWires(result, wireObstacles)).toBe(false);
   });
+
+  it('goes round a body taller than the fixed shifts reach, one grid step clear of it', () => {
+    const tall = { x: 300, y: -400, w: 200, h: 800 };
+    const result = routeAvoiding(p(0, 0), p(800, 0), [tall], [], 16);
+    expect(polylineCrossesAny(result, [tall])).toBe(false);
+    expect(result).toEqual([p(0, 0), p(0, -416), p(800, -416), p(800, 0)]);
+  });
+
+  it('turns round a corner when no single detour line clears both bodies', () => {
+    const wall = { x: 32, y: -2000, w: 64, h: 2100 };
+    const underB = { x: 300, y: -360, w: 200, h: 560 };
+    const result = routeAvoiding(p(0, 0), p(400, -400), [wall, underB], [], 16);
+    expect(result).toEqual([p(0, 0), p(0, 128), p(112, 128), p(112, -400), p(400, -400)]);
+  });
+});
+
+describe('clipPolylineToRect', () => {
+  const body = { x: 10, y: 10, w: 20, h: 20 };
+
+  it('returns the run inside the body, cut at its edges', () => {
+    expect(clipPolylineToRect([p(0, 20), p(40, 20)], body)).toEqual([[p(10, 20), p(30, 20)]]);
+    expect(clipPolylineToRect([p(0, 20), p(20, 20), p(20, 0)], body)).toEqual([
+      [p(10, 20), p(20, 20)],
+      [p(20, 20), p(20, 10)],
+    ]);
+  });
+
+  it('leaves out a run along an edge and one that misses', () => {
+    expect(clipPolylineToRect([p(0, 10), p(40, 10)], body)).toEqual([]);
+    expect(clipPolylineToRect([p(0, 0), p(40, 0)], body)).toEqual([]);
+    expect(clipPolylineToRect([p(20, 20)], body)).toEqual([]);
+  });
+});
+
+describe('isZeroLength', () => {
+  it('holds only when every point is the same point', () => {
+    expect(isZeroLength([p(3, 4), p(3, 4)])).toBe(true);
+    expect(isZeroLength([p(3, 4)])).toBe(true);
+    expect(isZeroLength([p(3, 4), p(3, 5)])).toBe(false);
+    expect(isZeroLength([])).toBe(false);
+  });
 });
 
 describe('computeWireRoutes', () => {
   const free = (x: number, y: number): WireEnd => ({ kind: 'free', pos: p(x, y) });
   const resolve = (end: WireEnd): Vec2 | undefined => (end.kind === 'free' ? end.pos : undefined);
+
+  it('flags a wire no candidate can route clear of a body, and only that one', () => {
+    const body = { x: 300, y: -400, w: 200, h: 800 };
+    const inside: Wire = { id: 'in', a: free(400, 0), b: free(800, 0), points: [] };
+    const round: Wire = { id: 'round', a: free(0, 0), b: free(800, 32), points: [] };
+    const { routes, unclear } = computeWireRouting(
+      [inside, round],
+      resolve,
+      new Map([['u1', body]]),
+      16,
+    );
+    expect(unclear).toEqual(new Set(['in']));
+    expect(polylineCrossesAny(routes.get('round')!, [body])).toBe(false);
+    expect(computeWireRoutes([inside, round], resolve, new Map([['u1', body]]), 16)).toEqual(
+      routes,
+    );
+  });
+
+  it('flags a kept route that a body now covers', () => {
+    const body = { x: 300, y: -400, w: 200, h: 800 };
+    const w: Wire = { id: 'w', a: free(400, 0), b: free(800, 0), points: [] };
+    const reuse = { routes: new Map([['w', [p(400, 0), p(800, 0)]]]), dirty: new Set<string>() };
+    const { unclear } = computeWireRouting([w], resolve, new Map([['u1', body]]), 16, reuse);
+    expect(unclear.has('w')).toBe(true);
+  });
 
   it('routes a second wire around an identical-endpoint wire that came before it', () => {
     const w1: Wire = { id: 'w1', a: free(0, 0), b: free(10, 10), points: [] };

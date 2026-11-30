@@ -6,7 +6,15 @@ import { idealDelay } from '../../core/sim/delay';
 import { Simulator } from '../../core/sim/kernel';
 import { formatTimePs } from '../../render/waveform';
 import { useCircuitStore } from './circuitStore';
-import { gateOverlay, gateStatusText, nextGateRun, pressGateStep, SETTLED_TEXT } from './gateStep';
+import {
+  gateOverlay,
+  gateStatusText,
+  nextGateRun,
+  pressGateStep,
+  SETTLED_TEXT,
+  simStatusText,
+  withFlipped,
+} from './gateStep';
 
 const st = () => useCircuitStore.getState();
 
@@ -159,6 +167,58 @@ describe('gateStatusText', () => {
 
   it('says something is pending when no run is being followed', () => {
     expect(gateStatusText({ ...base, run: null })).toBe('Paused: gate steps pending');
+  });
+});
+
+describe('simStatusText', () => {
+  const paused = {
+    powered: true,
+    running: false,
+    oscillating: false,
+    runBehind: false,
+    gateStatus: 'Paused: gate steps pending',
+    gateRunShown: false,
+    simTime: 0,
+  };
+
+  it('reads off unpowered and the running states', () => {
+    expect(simStatusText({ ...paused, powered: false, simTime: null })).toBe('off');
+    expect(simStatusText({ ...paused, running: true, gateStatus: null })).toBe(
+      `running · t = ${formatTimePs(0)}`,
+    );
+    expect(simStatusText({ ...paused, running: true, runBehind: true, simTime: null })).toBe(
+      'running, behind',
+    );
+    expect(simStatusText({ ...paused, running: true, oscillating: true, simTime: null })).toBe(
+      'running, oscillating',
+    );
+  });
+
+  it('paused, it carries the gate status and the sim time', () => {
+    expect(simStatusText(paused)).toBe(`Paused: gate steps pending · t = ${formatTimePs(0)}`);
+    expect(simStatusText({ ...paused, gateStatus: null, simTime: null })).toBe('settled, paused');
+    expect(simStatusText({ ...paused, oscillating: true, simTime: null })).toBe(
+      'oscillating: press Run',
+    );
+  });
+
+  it('a shown run keeps its own t and drops the absolute time', () => {
+    const run = { ...paused, gateStatus: 't = 1 gate delay, 1 net changed', gateRunShown: true };
+    expect(simStatusText(run)).toBe('t = 1 gate delay, 1 net changed');
+    expect(simStatusText({ ...run, oscillating: true })).toBe(
+      't = 1 gate delay, 1 net changed, oscillating',
+    );
+  });
+});
+
+describe('withFlipped', () => {
+  it('passes either side through alone and unions both', () => {
+    const a = new Set(['g1']);
+    const b = new Set(['sw1']);
+    expect(withFlipped(undefined, undefined)).toBeUndefined();
+    expect(withFlipped(a, undefined)).toBe(a);
+    expect(withFlipped(undefined, b)).toBe(b);
+    expect([...withFlipped(a, b)!].sort()).toEqual(['g1', 'sw1']);
   });
 });
 

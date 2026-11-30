@@ -11,12 +11,16 @@ import {
   oscillationRow,
   sortRows,
   staticFindings,
+  wireDrawingRows,
   type CheckFinding,
   type CheckRow,
   type CheckSeverity,
 } from '../../core/checks/checks';
 import type { Rect, Viewport } from '../../render/scene';
+import type { Theme } from '../../render/theme';
 import { useCircuitStore } from './circuitStore';
+import { circuitRouting, type SharedRouting } from './routeCache';
+import { isZeroLength } from './wireGeom';
 
 export interface CheckMarkers {
   pins: readonly { component: string; pin: string }[];
@@ -37,6 +41,8 @@ export interface ChecksInput {
   /** The document compile takes for this tab. */
   top: Board | ChipDef;
   lib: ChipLibrary;
+  /** The board canvas's theme, for the rows read off drawn routes; none without it. */
+  theme?: Theme | undefined;
   /** Live findings, while powered. */
   live?: {
     fights: Parameters<typeof fightRows>[2];
@@ -96,17 +102,20 @@ export function checksView(input: ChecksInput): ChecksView {
       compileError: compileRefusal(top, body, lib),
     };
   }
-  const rowsKey = [staticCache, circuit.hiddenChecks];
-  if (!rowsCache || !sameKey(rowsCache.key, rowsKey))
-    rowsCache = {
-      key: rowsKey,
-      rows: checkRows(
-        staticCache.findings,
-        new Set(circuit.hiddenChecks ?? []),
-        staticCache.body,
-        lib,
-      ),
-    };
+  const routing = input.theme
+    ? circuitRouting(circuit, lib, input.theme, input.theme.gridSchematic)
+    : undefined;
+  const rowsKey = [staticCache, circuit.hiddenChecks, routing];
+  if (!rowsCache || !sameKey(rowsCache.key, rowsKey)) {
+    const rows = checkRows(
+      staticCache.findings,
+      new Set(circuit.hiddenChecks ?? []),
+      staticCache.body,
+      lib,
+    );
+    if (routing) rows.shown = sortRows([...rows.shown, ...routingRows(routing)]);
+    rowsCache = { key: rowsKey, rows };
+  }
 
   const live: CheckRow[] = [];
   if (input.live) {
@@ -129,6 +138,11 @@ export function checksView(input: ChecksInput): ChecksView {
     },
     markers: markersOf(rowsCache.rows.shown),
   };
+}
+
+function routingRows({ routes, unclear }: SharedRouting): CheckRow[] {
+  const zero = [...routes].filter(([, pts]) => isZeroLength(pts)).map(([id]) => id);
+  return wireDrawingRows([...unclear], zero);
 }
 
 const markerCache = new WeakMap<CheckRow[], CheckMarkers>();
@@ -174,6 +188,7 @@ export function activeChecks(st: StoreState): ChecksView {
     circuit: st.activeCircuit(),
     top,
     lib: st.chipLib,
+    theme: checksTheme,
     ...(fights
       ? {
           live: {
@@ -186,6 +201,23 @@ export function activeChecks(st: StoreState): ChecksView {
       : {}),
   });
 }
+
+let checksTheme: Theme | undefined;
+const themeListeners = new Set<() => void>();
+
+/** The board canvas hands over its theme object itself: the route memo keys on
+ *  that identity, so Checks routing with a copy would reroute the board twice per edit. */
+export function setChecksTheme(theme: Theme): void {
+  checksTheme = theme;
+  for (const l of themeListeners) l();
+}
+
+export function subscribeChecksTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  return () => themeListeners.delete(listener);
+}
+
+export const checksThemeSnapshot = (): Theme | undefined => checksTheme;
 
 /** Markers draw only while the Checks tab is up: teacher-paced. */
 export const checksTabShown = (st: StoreState) => st.waveformOpen && st.dockTab === 'checks';

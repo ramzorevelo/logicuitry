@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EXAMPLE_GROUPS, EXAMPLES } from '../../examples';
 import { BUILTIN_LESSONS } from '../../examples/lessons';
 import {
+  BEST_MATCH_SECTION,
   LESSONS_SECTION,
   LIST_MIN_W,
   PREVIEW_MIN_W,
@@ -12,6 +13,8 @@ import {
   highlightSegments,
   sectionInView,
   sectionize,
+  titleRank,
+  withBestMatch,
   type ExampleEntry,
 } from './exampleIndex';
 
@@ -113,6 +116,66 @@ describe('sectionize', () => {
     expect(sections.map((s) => s.name)).toEqual(['A', 'B', 'Mystery']);
     expect(sections[2]!.entries).toEqual([stray]);
     expect(sections[0]!.entries).toEqual([]);
+  });
+});
+
+describe('titleRank', () => {
+  it('ranks the whole title, then its start, then word starts, then anywhere inside', () => {
+    expect(titleRank('Clock module', ['clock', 'module'])).toBe(0);
+    expect(titleRank('Clock module', ['clock'])).toBe(1);
+    expect(titleRank('Counter module', ['mod'])).toBe(2);
+    expect(titleRank('Counter module', ['odul'])).toBe(3);
+  });
+
+  it('gives no rank when the title lacks a term, or there are no terms', () => {
+    expect(titleRank('Counter module', ['clock', 'module'])).toBeNull();
+    expect(titleRank('Counter module', [])).toBeNull();
+  });
+});
+
+describe('withBestMatch', () => {
+  const entry = (key: string, name: string, description: string, section: string) =>
+    ({ key, name, description, section, board: undefined }) satisfies ExampleEntry;
+  const counter = entry('counter', 'Counter module', 'Counts each clock edge', 'Sequential');
+  const clock = entry('clock', 'Clock module', 'A 555 astable', 'Timers');
+
+  it('lists the exact title first, ahead of a category-order description match', () => {
+    const terms = filterTerms('clock module');
+    const sections = withBestMatch(
+      sectionize([counter, clock], ['Sequential', 'Timers'], terms),
+      terms,
+    );
+    expect(sections[0]).toEqual({ name: BEST_MATCH_SECTION, entries: [clock] });
+    const rest = sections.slice(1).flatMap((s) => s.entries);
+    expect(rest).toEqual([counter]);
+  });
+
+  it('lists an entry once: a best match leaves its category', () => {
+    const terms = ['module'];
+    const sections = withBestMatch(
+      sectionize([counter, clock], ['Sequential', 'Timers'], terms),
+      terms,
+    );
+    const keys = sections.flatMap((s) => s.entries.map((e) => e.key));
+    expect(keys).toEqual(['counter', 'clock']);
+    expect(sections.slice(1).every((s) => s.entries.length === 0)).toBe(true);
+  });
+
+  it('adds nothing without terms or without a title match', () => {
+    const none = sectionize([counter, clock], ['Sequential', 'Timers'], []);
+    expect(withBestMatch(none, [])).toEqual(none);
+    const edge = sectionize([counter, clock], ['Sequential', 'Timers'], ['edge']);
+    expect(withBestMatch(edge, ['edge'])).toEqual(edge);
+  });
+
+  it('holds at most five, best rank first, then list order', () => {
+    const terms = ['counter'];
+    const sections = withBestMatch(sectionize(entries, EXAMPLE_GROUPS, terms), terms);
+    const best = sections[0]!;
+    expect(best.name).toBe(BEST_MATCH_SECTION);
+    expect(best.entries.length).toBeLessThanOrEqual(5);
+    const ranks = best.entries.map((e) => titleRank(e.name, terms)!);
+    expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
   });
 });
 

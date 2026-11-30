@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isPanelKeyTarget, isSelectTarget, keyBelongsElsewhere, type KeyTarget } from './panelKeys';
+import {
+  isNudgeTarget,
+  isPanelKeyTarget,
+  isSelectTarget,
+  keyBelongsElsewhere,
+  type KeyTarget,
+} from './panelKeys';
 
 /** A stand-in element that sits inside the given ancestors' class names. */
 const el = (tagName: string, inside: string[] = []): KeyTarget => ({
@@ -50,6 +56,21 @@ describe('keyBelongsElsewhere', () => {
   it('skips an event a control already handled', () => {
     expect(keyBelongsElsewhere({ defaultPrevented: true, target: null, key: ' ' })).toBe(true);
     expect(keyBelongsElsewhere({ defaultPrevented: false, target: null, key: ' ' })).toBe(false);
+  });
+});
+
+describe('isNudgeTarget', () => {
+  it('nudges from the page body or a plain button', () => {
+    expect(isNudgeTarget(null)).toBe(true);
+    expect(isNudgeTarget(el('BODY'))).toBe(true);
+    expect(isNudgeTarget(el('BUTTON', ['circuit-toolbar']))).toBe(true);
+  });
+
+  it('leaves arrows to text fields, panels, menus and focusable regions', () => {
+    for (const tag of ['INPUT', 'TEXTAREA', 'SELECT', 'DIV', 'CANVAS'])
+      expect(isNudgeTarget(el(tag))).toBe(false);
+    expect(isNudgeTarget(el('BUTTON', ['wave-panel']))).toBe(false);
+    expect(isNudgeTarget(el('BUTTON', ['analyze-drawer']))).toBe(false);
   });
 });
 

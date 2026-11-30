@@ -3,7 +3,7 @@
 // future sequential lessons step against). Nothing here touches the kernel.
 
 import * as bv from '../value/busValue';
-import type { Board } from '../model/types';
+import type { Board, StateMachine } from '../model/types';
 import type { CompiledCircuit, CompiledPrimitive } from '../model/compile';
 import { componentPaths } from '../model/compile';
 import { outputSlotPins } from '../model/pinSlots';
@@ -12,6 +12,7 @@ import type { DatasheetColumn, Vendor } from '../parts/partsDb';
 import { isStructuralHop, isUnitStepKind, pinNamesOf } from '../sim/delay';
 import { outputDelayPs } from './sta';
 import { hasPrimitive, getPrimitive } from '../sim/primitives/registry';
+import { STATE_TRACK_KIND, stateBitSamples, stateLabeler, stateTrackPath } from './stateTrack';
 
 /** Kinds that get a waveform track (owner decision: probes + clocks + top-level I/O). */
 const TRACK_KINDS = new Set([
@@ -206,12 +207,18 @@ function latestAt(times: number[], t: number): number {
   return best;
 }
 
-function buildSegments(
+export type SegmentLabeler = (
+  value: bv.BusValue,
+  width: number,
+) => { label: string; mixed: boolean };
+
+export function buildSegments(
   times: number[],
   values: bv.BusValue[],
   width: number,
   t0: number,
   t1: number,
+  labeler: SegmentLabeler = segmentLabel,
 ): Segment[] {
   const segs: Segment[] = [];
   const startIdx = latestAt(times, t0);
@@ -222,13 +229,13 @@ function buildSegments(
     const t = times[i]!;
     if (t > t1) break;
     if (bv.equal(values[i]!, cur)) continue;
-    if (t > curT) segs.push({ t0: curT, t1: t, value: cur, ...segmentLabel(cur, width) });
+    if (t > curT) segs.push({ t0: curT, t1: t, value: cur, ...labeler(cur, width) });
     cur = values[i]!;
     curT = t;
   }
   // Always emit the final run; a change exactly at t1 yields a zero-width
   // segment so its edge still gets a band and a cursor value.
-  segs.push({ t0: curT, t1: Math.max(t1, curT), value: cur, ...segmentLabel(cur, width) });
+  segs.push({ t0: curT, t1: Math.max(t1, curT), value: cur, ...labeler(cur, width) });
   return segs;
 }
 
@@ -356,6 +363,7 @@ export function canonicalTrackForNet(
 ): Map<number, Track> {
   const byNet = new Map<number, Track>();
   for (const tr of tracks) {
+    if (tr.kind === STATE_TRACK_KIND) continue;
     const cur = byNet.get(tr.net);
     if (!cur || trackRank(tr, circuit) < trackRank(cur, circuit)) byNet.set(tr.net, tr);
   }
@@ -375,6 +383,30 @@ function scanPulses(segs: Segment[], thresholdPs: number): { t0: number; t1: num
       out.push({ t0: s.t0, t1: s.t1 });
   }
   return out;
+}
+
+/** One synthetic track per state machine: segment edges are the union of its bit tracks' edges. */
+function buildStateTrack(
+  machine: StateMachine,
+  circuit: CompiledCircuit,
+  records: NetChangeRecord[],
+  t0: number,
+  t1: number,
+): Track {
+  const { times, values } = stateBitSamples(machine, circuit, records);
+  const width = machine.bits.length;
+  return {
+    path: stateTrackPath(machine.id),
+    label: machine.name,
+    kind: STATE_TRACK_KIND,
+    // No real net: a lookup by net never lands on a state track.
+    net: -1,
+    width,
+    segments: buildSegments(times, values, width, t0, t1, stateLabeler(machine)),
+    bands: [],
+    times,
+    values,
+  };
 }
 
 export function buildTraceView(
@@ -451,7 +483,10 @@ export function buildTraceView(
     arrows.push({ fromPath: from.path, fromT: r.cause.time, toPath: to.path, toT: r.time });
   }
 
-  return { tracks, glitches, arrows, t0, t1 };
+  const stateTracks = (board.stateMachines ?? []).map((m) =>
+    buildStateTrack(m, circuit, records, t0, t1),
+  );
+  return { tracks: [...stateTracks, ...tracks], glitches, arrows, t0, t1 };
 }
 
 /** Path -> value at time t; the scrub-replay API. Pre-first-record reads X. */

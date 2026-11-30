@@ -35,7 +35,7 @@ const SECTIONS: Section[] = [
   {
     title: 'Anywhere in the app',
     rows: [
-      { what: 'Switch workbench', keys: 'Ctrl+1 / 2 / 3', touch: 'The bar along the bottom' },
+      { what: 'Switch workbench', keys: 'Ctrl+1 / 2 / 3 / 4', touch: 'The bar along the bottom' },
       {
         what: 'Change the theme',
         keys: `${SHORTCUTS.theme}, ${SHORTCUTS.themeBack} back`,
@@ -115,6 +115,7 @@ const SECTIONS: Section[] = [
       { what: 'Rotate each item', keys: SHORTCUTS.rotate, touch: SELECTION_BAR },
       { what: 'Rotate the selection as one', keys: SHORTCUTS.rotateGroup, touch: SELECTION_BAR },
       { what: 'Mirror', keys: SHORTCUTS.mirror, touch: SELECTION_BAR },
+      { what: 'Nudge the selection one grid step, or four', keys: 'Arrow keys, Shift+arrows' },
       {
         what: 'Swap a bubble for a NOT gate, and back',
         keys: SHORTCUTS.convertBubble,
@@ -205,6 +206,24 @@ const SECTIONS: Section[] = [
     rows: [
       { what: 'Power on and off', keys: SHORTCUTS.power, touch: 'Power button' },
       { what: 'One delta step', keys: SHORTCUTS.step, touch: 'Step button' },
+    ],
+  },
+  {
+    title: 'States',
+    rows: [
+      { what: 'Select, State, Arrow tool', keys: '1 / 2 / 3', touch: 'The tool buttons' },
+      { what: 'Add a state', keys: 'State tool, click', touch: 'State tool, tap' },
+      {
+        what: 'Draw an arrow',
+        keys: 'Arrow tool, drag state to state',
+        touch: 'Arrow tool, drag from a state',
+      },
+      { what: 'Move a state', keys: 'Drag it', touch: 'Hold, then drag' },
+      { what: 'Delete the selection', keys: SHORTCUTS.delete },
+      { what: 'Clock edge', keys: 'Space or .', touch: 'Clock edge in the Step tab' },
+      { what: 'Undo, redo', keys: `${SHORTCUTS.undo}, ${SHORTCUTS.redo} or Ctrl+Y` },
+      { what: 'Save, Save As', keys: `${SHORTCUTS.save}, ${SHORTCUTS.saveAs}` },
+      { what: 'Export the diagram or state table', keys: SHORTCUTS.exportImage },
     ],
   },
 ];

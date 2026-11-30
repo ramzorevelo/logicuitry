@@ -111,7 +111,7 @@ export const pinRef = (component: string, pin: string) => `${component}.${pin}`;
 export const isDriver = (p: NetPin) => !p.pull && (p.dir === 'out' || p.dir === 'inout');
 export const isReader = (p: NetPin) => !p.pull && !p.probe && (p.dir === 'in' || p.dir === 'inout');
 
-class UnionFind {
+export class UnionFind {
   private parent = new Map<string, string>();
 
   find(k: string): string {

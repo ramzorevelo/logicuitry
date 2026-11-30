@@ -24,7 +24,7 @@ describe('announceStep', () => {
         { kind: 'tab', tab: 'checks' },
         { kind: 'timing', mode: 'datasheet' },
         { kind: 'highlight', components: ['a', 'b', 'c'] },
-        { kind: 'row', index: 0, when: 'open' },
+        { kind: 'row', index: 0 },
         { kind: 'timing', mode: 'ideal' },
         { kind: 'highlight', components: ['a'] },
         { kind: 'power', on: false },
@@ -42,33 +42,48 @@ describe('announceStep', () => {
     ]);
   });
 
-  it("says when a predict step holds its row for the reveal, with the row's note", () => {
-    expect(
-      announceStep(step('predict', { kind: 'row', index: 1, when: 'reveal' }), sequence),
-    ).toEqual(['Applies sequence row 2 on reveal: 7 + 1 overflows']);
-  });
-
-  it('announces a reveal row on a narrate step as applied on open', () => {
-    expect(
-      announceStep(step('narrate', { kind: 'row', index: 1, when: 'reveal' }), sequence),
-    ).toEqual(['Applies sequence row 2: 7 + 1 overflows']);
+  it("adds the row's note", () => {
+    expect(announceStep(step('answer', { kind: 'row', index: 1 }), sequence)).toEqual([
+      'Applies sequence row 2: 7 + 1 overflows',
+    ]);
   });
 
   it('works without a sequence or with a row past its end', () => {
-    expect(announceStep(step('narrate', { kind: 'row', index: 1, when: 'open' }))).toEqual([
+    expect(announceStep(step('narrate', { kind: 'row', index: 1 }))).toEqual([
       'Applies sequence row 2',
     ]);
-    expect(
-      announceStep(step('narrate', { kind: 'row', index: 5, when: 'open' }), sequence),
-    ).toEqual(['Applies sequence row 6']);
+    expect(announceStep(step('narrate', { kind: 'row', index: 5 }), sequence)).toEqual([
+      'Applies sequence row 6',
+    ]);
   });
 
-  it('announces a pulse, and a held one as on reveal', () => {
-    const open: LessonAction = { kind: 'pulse', clock: 'clk', when: 'open' };
-    const held: LessonAction = { kind: 'pulse', clock: 'clk', when: 'reveal' };
-    expect(announceStep(step('predict', open, held))).toEqual([
-      'Clocks clk once',
-      'Clocks clk once on reveal',
+  it('announces a pulse by name', () => {
+    const pulse: LessonAction = { kind: 'pulse', clock: 'clk' };
+    expect(announceStep(step('answer', pulse), undefined, (id) => id.toUpperCase())).toEqual([
+      'Clocks CLK once',
+    ]);
+  });
+
+  it('announces inputs in binary at a known width over one bit, else in decimal', () => {
+    const widths = new Map([
+      ['a', 4],
+      ['s', 1],
+    ]);
+    const set: LessonAction = { kind: 'inputs', set: { a: 3, s: 1, q: 5 } };
+    expect(announceStep(step('narrate', set), undefined, (id) => id.toUpperCase(), widths)).toEqual(
+      ['Sets A to 0011, S to 1, Q to 5'],
+    );
+    expect(announceStep(step('narrate', set))).toEqual(['Sets a to 3, s to 1, q to 5']);
+  });
+
+  it('says nothing for an inputs action that sets nothing', () => {
+    expect(announceStep(step('narrate', { kind: 'inputs', set: {} }))).toEqual([]);
+  });
+
+  it('counts gate delays', () => {
+    expect(announceStep(step('narrate', { kind: 'gate', n: 1 }, { kind: 'gate', n: 2 }))).toEqual([
+      'Steps 1 gate delay',
+      'Steps 2 gate delays',
     ]);
   });
 

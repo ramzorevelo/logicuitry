@@ -7,9 +7,13 @@
 // decides a file's kind from the `format` token inside it, so a renamed board
 // is rejected rather than mis-loaded.
 
+import { BREADBOARD_ENABLED } from './features';
+
 export const BOARD_EXT = '.lcirb';
 export const CHIP_EXT = '.lcirc';
 export const LESSON_EXT = '.lcirl';
+export const BREADBOARD_EXT = '.lcirbb';
+export const FSM_EXT = '.lcirf';
 
 /** Names written before documents had their own extensions. Read, never
  *  written; drop once nothing in the wild still uses them. */
@@ -21,6 +25,8 @@ export function isDocumentName(name: string): boolean {
     lower.endsWith(BOARD_EXT) ||
     lower.endsWith(CHIP_EXT) ||
     lower.endsWith(LESSON_EXT) ||
+    (BREADBOARD_ENABLED && lower.endsWith(BREADBOARD_EXT)) ||
+    lower.endsWith(FSM_EXT) ||
     LEGACY_EXTS.some((e) => lower.endsWith(e))
   );
 }

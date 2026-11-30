@@ -1,6 +1,6 @@
 {
   "format": "lcir.board",
-  "formatVersion": 16,
+  "formatVersion": 17,
   "id": "divide-by-three-counter",
   "name": "Divide-by-3 counter",
   "components": [
@@ -695,5 +695,30 @@
     "mode": "ideal",
     "datasheet": "typ",
     "vendor": "fairchild"
-  }
+  },
+  "stateMachines": [
+    {
+      "id": "count",
+      "name": "Counter",
+      "bits": [
+        "main/u1.2Q",
+        "main/u1.1Q"
+      ],
+      "states": [
+        {
+          "name": "S0",
+          "code": 0
+        },
+        {
+          "name": "S1",
+          "code": 1
+        },
+        {
+          "name": "S2",
+          "code": 2
+        }
+      ],
+      "reset": "S0"
+    }
+  ]
 }

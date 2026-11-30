@@ -72,10 +72,10 @@ const GATE_PRIMITIVES: Record<string, { kind: ComponentKind; inputs: number }> =
   not: { kind: 'not', inputs: 1 },
 };
 
-const gateInputs = (c: Component): number =>
+export const gateInputs = (c: Component): number =>
   c.kind === 'not' || c.kind === 'buf' ? 1 : intParam(c.params ?? {}, 'inputs', 2);
 
-const gateOptions = (kind: ComponentKind, inputs: number): BomGateOption[] =>
+export const gateOptions = (kind: ComponentKind, inputs: number): BomGateOption[] =>
   packageEntries()
     .filter((e) => {
       const g = GATE_PRIMITIVES[e.primitive];

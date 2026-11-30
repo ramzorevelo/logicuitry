@@ -1,12 +1,22 @@
 // Format migrations: every formatVersion bump registers an upgrader here so a
 // semester of saved chips/boards/lessons keeps loading. No silent drift.
 
-export type LcirFormat = 'lcir.chip' | 'lcir.board' | 'lcir.lesson';
+import { constantCondition } from '../core/fsm/condition';
+import { sanitizeStateMachines } from '../core/model/stateMachine';
+
+export type LcirFormat =
+  | 'lcir.chip'
+  | 'lcir.board'
+  | 'lcir.lesson'
+  | 'lcir.breadboard'
+  | 'lcir.fsm';
 
 export const CURRENT_VERSION: Record<LcirFormat, number> = {
   'lcir.chip': 8,
-  'lcir.board': 16,
-  'lcir.lesson': 5,
+  'lcir.board': 17,
+  'lcir.lesson': 6,
+  'lcir.breadboard': 1,
+  'lcir.fsm': 2,
 };
 
 type Migration = (doc: Record<string, unknown>) => Record<string, unknown>;
@@ -207,6 +217,72 @@ registerMigration('lcir.lesson', 3, (doc) => doc);
 // refuses a lesson it would play without its clock pulses.
 registerMigration('lcir.lesson', 4, (doc) => doc);
 
+// Lesson v5 -> v6: the reveal is a step, so a predict's one screen becomes two
+// and everything the reveal used to show moves to the answer step.
+const isHeldBack = (a: Record<string, unknown>): boolean =>
+  (a['kind'] === 'row' || a['kind'] === 'pulse') && a['when'] === 'reveal';
+
+function withoutKeys(o: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const copy = { ...o };
+  for (const k of keys) delete copy[k];
+  return copy;
+}
+
+function splitPredict(step: Record<string, unknown>): Record<string, unknown>[] {
+  const actions = (Array.isArray(step['actions']) ? step['actions'] : []) as Record<
+    string,
+    unknown
+  >[];
+  const stripWhen = (a: Record<string, unknown>) => withoutKeys(a, ['when']);
+  const rest = withoutKeys(step, ['answer']);
+  if (step['kind'] !== 'predict') return [{ ...rest, actions: actions.map(stripWhen) }];
+  const answer: Record<string, unknown> = {
+    kind: 'answer',
+    prose: typeof step['answer'] === 'string' ? step['answer'] : '',
+    actions: [
+      ...actions.filter((a) => a['kind'] === 'highlight').map((a) => structuredClone(a)),
+      ...actions.filter(isHeldBack).map(stripWhen),
+    ],
+  };
+  if (step['headline'] !== undefined) answer['headline'] = step['headline'];
+  if (step['narr'] !== undefined) answer['narr'] = structuredClone(step['narr']);
+  // v5 autoplay spent a predict's seconds once on the question and again on its answer.
+  if (step['seconds'] !== undefined) answer['seconds'] = step['seconds'];
+  const question = { ...rest, actions: actions.filter((a) => !isHeldBack(a)).map(stripWhen) };
+  return [question, answer];
+}
+
+registerMigration('lcir.lesson', 5, (doc) => {
+  const steps = doc['steps'];
+  if (!Array.isArray(steps)) return doc;
+  const isStep = (s: unknown): s is Record<string, unknown> =>
+    typeof s === 'object' && s !== null && !Array.isArray(s);
+  const newIndex: number[] = [];
+  const lastIndex: number[] = [];
+  let n = 0;
+  for (const s of steps) {
+    newIndex.push(n);
+    n += isStep(s) && s['kind'] === 'predict' ? 2 : 1;
+    lastIndex.push(n - 1);
+  }
+  const endOf = (old: number) => lastIndex[Math.max(0, Math.min(steps.length - 1, old))]!;
+  const out = steps.flatMap((s, own) => {
+    if (!isStep(s)) return [s];
+    const parts = splitPredict(s);
+    const annots = parts[0]!['annots'];
+    if (Array.isArray(annots)) {
+      parts[0]!['annots'] = annots.map((raw) => {
+        if (!isStep(raw)) return raw;
+        const until = typeof raw['until'] === 'number' ? raw['until'] : own;
+        const end = endOf(until);
+        return end > newIndex[own]! ? { ...raw, until: end } : withoutKeys(raw, ['until']);
+      });
+    }
+    return parts;
+  });
+  return { ...doc, steps: out };
+});
+
 // Board v13 -> v14: an LED may carry `activeLow`, absent before. A bump, not a
 // silent param, so an older app refuses the file instead of lighting it wrong.
 registerMigration('lcir.board', 13, (doc) => doc);
@@ -216,6 +292,28 @@ registerMigration('lcir.board', 14, (doc) => doc);
 
 // Board v15 -> v16: optional embedded `chips` and `partChoices`, absent before.
 registerMigration('lcir.board', 15, (doc) => doc);
+
+// Board v16 -> v17: optional `stateMachines` (state names for flip-flop outputs) and an optional
+// `fsm` link on a group to the machine it was generated from, both absent before.
+registerMigration('lcir.board', 16, (doc) => doc);
+
+// Machine v1 -> v2: on a one-input machine a bare `1` / `0` now reads as the input, so a stored
+// constant is respelled to keep its meaning (and hash). Optional `bitsLabel` and `arrowOutputs`.
+registerMigration('lcir.fsm', 1, (doc) => {
+  const inputs = doc['inputs'];
+  const arrows = doc['arrows'];
+  if (!isStringArray(inputs) || inputs.length !== 1 || !Array.isArray(arrows)) return doc;
+  return {
+    ...doc,
+    arrows: arrows.map((a: unknown) => {
+      if (typeof a !== 'object' || a === null) return a;
+      const arrow = a as Record<string, unknown>;
+      const cond = typeof arrow['cond'] === 'string' ? arrow['cond'].trim() : null;
+      if (cond !== '0' && cond !== '1') return arrow;
+      return { ...arrow, cond: constantCondition(cond === '1' ? 1 : 0, inputs) };
+    }),
+  };
+});
 
 // Files written under an earlier name carry an older format prefix: `logiclab.`
 // from the original name, `lcir.` from the Logic Design Workbench one. Rewriting
@@ -257,6 +355,12 @@ export function migrate(input: Record<string, unknown>): Record<string, unknown>
     if (!fn) throw new Error(`no migration for ${format} v${version} -> v${version + 1}`);
     current = { ...fn(current), formatVersion: version + 1 };
     version += 1;
+  }
+  // Not a version step: a malformed state record is dropped here so it never blocks the load.
+  if (format === 'lcir.board' && 'stateMachines' in current) {
+    const { stateMachines, ...rest } = current;
+    const kept = sanitizeStateMachines(stateMachines);
+    current = kept ? { ...rest, stateMachines: kept } : rest;
   }
   // A board's chip copies keep their own chip version, so they step through the chip chain.
   const chips = current['chips'];

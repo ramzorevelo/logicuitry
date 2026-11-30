@@ -33,6 +33,14 @@ describe('groupHandleAt', () => {
     expect(groupHandleAt(q, { x: 10, y: 10 })).toBeUndefined();
   });
 
+  it('caps a finger-sized tolerance so a small group keeps an interior', () => {
+    const small: Rect = { x: 0, y: 0, w: 40, h: 40 };
+    const wide = { ...query([{ id: 'g1', name: 'A' }], [['g1', small]]), tol: 24 };
+    expect(groupHandleAt(wide, { x: 20, y: 20 })).toBeUndefined();
+    expect(groupHandleAt(wide, { x: 20, y: 0 })).toBe('g1');
+    expect(groupHandleAt(wide, { x: 20, y: -9 })).toBe('g1');
+  });
+
   it('leaves the outside alone', () => {
     expect(groupHandleAt(q, { x: 50, y: -20 })).toBeUndefined();
     expect(groupHandleAt(q, { x: 140, y: 50 })).toBeUndefined();

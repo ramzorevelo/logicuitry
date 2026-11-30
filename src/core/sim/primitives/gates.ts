@@ -9,9 +9,12 @@ import { intParam, widthParam } from './types';
 // `pinView` -- default stays a single wide pin per letter.
 const INPUT_NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
+export const MAX_GATE_INPUTS = INPUT_NAMES.length;
+
 export function gateArity(params: Params): number {
   const n = intParam(params, 'inputs', 2);
-  if (n < 2 || n > 8) throw new RangeError(`gate arity ${n} outside 2..8`);
+  if (n < 2 || n > MAX_GATE_INPUTS)
+    throw new RangeError(`gate arity ${n} outside 2..${MAX_GATE_INPUTS}`);
   return n;
 }
 

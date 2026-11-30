@@ -64,6 +64,8 @@ export interface Prefs {
   kmapMsbSide: 'top' | 'side';
   /** The grouping-rules tip under the K-map is open. */
   kmapRulesOpen: boolean;
+  /** Default for a newly added full breadboard: rails split at the middle. The board keeps its own. */
+  breadboardRailGap: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -91,6 +93,7 @@ export const DEFAULT_PREFS: Prefs = {
   kmapCellNumbers: true,
   kmapMsbSide: 'top',
   kmapRulesOpen: false,
+  breadboardRailGap: false,
 };
 
 export const PREFS_STORAGE_KEY = 'lcir.prefs';
@@ -144,6 +147,7 @@ export function mergePrefs(raw: unknown): Prefs {
     kmapCellNumbers: bool(r['kmapCellNumbers'], d.kmapCellNumbers),
     kmapMsbSide: r['kmapMsbSide'] === 'side' ? 'side' : 'top',
     kmapRulesOpen: bool(r['kmapRulesOpen'], d.kmapRulesOpen),
+    breadboardRailGap: bool(r['breadboardRailGap'], d.breadboardRailGap),
   };
 }
 

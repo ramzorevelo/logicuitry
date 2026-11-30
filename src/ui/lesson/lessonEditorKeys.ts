@@ -83,7 +83,7 @@ export function handleLessonEditorKey(e: EditorKeyEvent): boolean {
   }
   if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) {
     e.preventDefault();
-    ed.moveStep(ed.sel, ed.sel + (key === 'ArrowDown' ? 1 : -1));
+    ed.moveUnit(ed.sel, key === 'ArrowDown' ? 1 : -1);
     return true;
   }
   if (within(e.target, '.lesson-steps')) {

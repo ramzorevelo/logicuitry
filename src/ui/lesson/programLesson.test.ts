@@ -34,15 +34,15 @@ function reading() {
 // The prose states these; a lesson edit that breaks one is caught here.
 const AFTER_STEP: Record<number, Partial<ReturnType<typeof reading>>> = {
   3: { a: 0, b: 0, bus: 0 },
-  4: { a: 28, bus: 28 },
-  5: { a: 28, bus: 1 },
-  6: { a: 28, b: 14 },
-  7: { a: 42, b: 14, bus: 56, cf: 0, zf: 0 },
-  9: { a: 42, bus: 28 },
-  10: { a: 28, cf: 1, zf: 0 },
-  11: { a: 14, cf: 1, zf: 0 },
-  12: { a: 0, cf: 1, zf: 1 },
-  13: { a: 242, cf: 0, zf: 0 },
+  5: { a: 28, bus: 28 },
+  6: { a: 28, bus: 1 },
+  8: { a: 28, b: 14 },
+  10: { a: 42, b: 14, bus: 56, cf: 0, zf: 0 },
+  12: { a: 42, bus: 28 },
+  14: { a: 28, cf: 1, zf: 0 },
+  15: { a: 14, cf: 1, zf: 0 },
+  17: { a: 0, cf: 1, zf: 1 },
+  19: { a: 242, cf: 0, zf: 0 },
 };
 
 beforeEach(() => {
@@ -52,13 +52,12 @@ beforeEach(() => {
 });
 
 describe('the bus computer program lesson', () => {
-  it('reads what each step says, played straight through with every reveal', () => {
+  it('reads what each step says, played straight through', () => {
     ls().open(lesson);
     const seen: Record<number, ReturnType<typeof reading>> = {};
     for (let k = 0; k < lesson.steps.length; k++) {
       if (k > 0) ls().next();
       expect(ls().step).toBe(k);
-      if (lesson.steps[k]!.kind === 'predict') ls().reveal();
       expect(ls().notes, `step ${k + 1}`).toEqual([]);
       seen[k] = reading();
     }
@@ -66,19 +65,19 @@ describe('the bus computer program lesson', () => {
       expect(seen[Number(k)], `step ${Number(k) + 1}`).toMatchObject(want);
   });
 
-  it('a predict step holds its pulse until Reveal', () => {
+  it('a predict step leaves its pulse to the answer step', () => {
     ls().open(lesson);
     ls().jump(4);
     expect(reading()).toMatchObject({ a: 0, bus: 28 });
-    ls().reveal();
+    ls().next();
     expect(reading()).toMatchObject({ a: 28 });
   });
 
-  it('shows what the open-phase prose states before each reveal', () => {
+  it('shows what the question prose states before each answer', () => {
     ls().open(lesson);
-    ls().jump(7);
-    expect(reading()).toMatchObject({ a: 28, b: 14, bus: 42 });
     ls().jump(9);
+    expect(reading()).toMatchObject({ a: 28, b: 14, bus: 42 });
+    ls().jump(12);
     expect(reading()).toMatchObject({ a: 42, bus: 28 });
   });
 
@@ -94,11 +93,10 @@ describe('the bus computer program lesson', () => {
 
   it('a jump replays the same board as playing through', () => {
     ls().open(lesson);
-    ls().jump(12);
-    ls().reveal();
-    expect(reading()).toMatchObject(AFTER_STEP[12]!);
+    ls().jump(17);
+    expect(reading()).toMatchObject(AFTER_STEP[17]!);
     ls().back();
-    expect(reading()).toMatchObject(AFTER_STEP[11]!);
+    expect(reading()).toMatchObject(AFTER_STEP[15]!);
   });
 
   it('skips a pulse with a note while Run is on', () => {

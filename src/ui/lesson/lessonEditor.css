@@ -107,6 +107,20 @@
   min-width: 0;
 }
 
+.lesson-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 2px;
+  border: var(--stroke-min) solid var(--line);
+  border-radius: var(--chrome-radius);
+  background: var(--paper);
+}
+
+.lesson-thumb--pending {
+  opacity: 0.5;
+}
+
 .lesson-steps__line,
 .lesson-steps__sum {
   overflow: hidden;
@@ -303,6 +317,66 @@
   font-family: var(--font-mono);
 }
 
+.lesson-narr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space-unit) * 2);
+}
+
+.lesson-narr__part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-secondary);
+}
+
+.lesson-narr__part select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lesson-check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-unit) * 1.5);
+}
+
+.lesson-headline {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* The field stays mounted under the mask, so a box being typed in keeps its undo entry. */
+.lesson-notes {
+  position: relative;
+}
+
+.lesson-notes--masked textarea {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.lesson-notes--masked textarea::placeholder {
+  color: transparent;
+}
+
+.lesson-notes__mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space-unit) * 2);
+  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-secondary);
+}
+
 .lesson-seconds {
   width: 7ch;
   font-family: var(--font-mono);
@@ -447,4 +521,101 @@
   color: var(--accent-2);
   font-family: var(--font-mono);
   font-size: 0.8em;
+}
+
+/* A question and its answer read as one card: a shared left rule, the answer indented under it. */
+.lesson-steps__row--question,
+.lesson-steps__row--answer {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.lesson-steps__row--question {
+  margin-bottom: -2px;
+}
+
+.lesson-steps__row--answer {
+  padding-left: calc(var(--space-unit) * 4);
+}
+
+.lesson-steps__row--question.lesson-steps__row--drop-before {
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    0 -2px 0 var(--accent);
+}
+
+.lesson-steps__row--answer.lesson-steps__row--drop-after {
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    0 2px 0 var(--accent);
+}
+
+.lesson-steps__tag--answer {
+  color: var(--accent);
+}
+
+.lesson-kind-fixed {
+  display: grid;
+  gap: 2px;
+  font-weight: 500;
+}
+
+.lesson-inputs {
+  display: grid;
+  gap: var(--space-unit);
+  width: 100%;
+}
+
+.lesson-inputs__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space-unit) * 1.5);
+}
+
+.lesson-inputs__name {
+  min-width: 4ch;
+  font-family: var(--font-mono);
+}
+
+.lesson-inputs__raw {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.lesson-inputs select {
+  justify-self: start;
+}
+
+.lesson-bits {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.lesson-bits .lesson-bits__bit {
+  display: inline-grid;
+  justify-items: center;
+  min-width: 2.2ch;
+  margin-left: -1px;
+  padding: 0 calc(var(--space-unit) * 0.75);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  line-height: 1.1;
+}
+
+.lesson-bits__index {
+  color: var(--muted);
+  font-size: 0.65em;
+}
+
+.lesson-gate {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit);
+}
+
+.lesson-gate__n {
+  width: 6ch;
+  font-family: var(--font-mono);
+  text-align: center;
 }

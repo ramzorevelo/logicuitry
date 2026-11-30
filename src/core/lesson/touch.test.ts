@@ -11,11 +11,8 @@ const sequence: BoardSequence = {
   hideExpected: true,
 };
 const board: LessonBoardView = { componentIds: new Set(['a', 'b', 'f', 'y', 'flags']), sequence };
-const row = (index: number, when: 'open' | 'reveal' = 'open'): LessonAction => ({
-  kind: 'row',
-  index,
-  when,
-});
+const row = (index: number): LessonAction => ({ kind: 'row', index });
+const inputs = (set: Record<string, number>): LessonAction => ({ kind: 'inputs', set });
 const step = (extra: Partial<LessonStep>, ...actions: LessonAction[]): LessonStep => ({
   kind: 'narrate',
   prose: '',
@@ -24,12 +21,16 @@ const step = (extra: Partial<LessonStep>, ...actions: LessonAction[]): LessonSte
 });
 const lessonOf = (...steps: LessonStep[]): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l',
   title: 'L',
   workbench: 'circuit',
   steps,
 });
+const inputParts = (l: Lesson, k: number) =>
+  touchIndex(l, board)
+    .byStep[k]!.filter((t) => t.reasons.includes('input'))
+    .map((t) => t.part);
 
 describe('touchIndex', () => {
   const lesson = lessonOf(
@@ -88,11 +89,25 @@ describe('touchIndex', () => {
       [],
     );
   });
+});
 
-  it('a held-back row on a predict step moves inputs after the open rows', () => {
-    const predict: LessonStep = { kind: 'predict', prose: '', actions: [row(1, 'reveal'), row(0)] };
-    const l = lessonOf(predict, step({}, row(1)));
-    // Open row 0, then reveal row 1 leaves a=7, b=1: step 1's row 1 moves nothing.
-    expect(touchIndex(l, board).byStep[1]).toEqual([]);
+describe('touchIndex with inputs actions', () => {
+  it('an inputs action after a row touches only the inputs it moves', () => {
+    const l = lessonOf(step({}, row(0)), step({}, inputs({ a: 3, b: 1, f: 0 })));
+    // Row 0 left a=3, b=2, f=0: only b moves.
+    expect(inputParts(l, 1)).toEqual(['b']);
+  });
+
+  it('a row after an inputs action, in the same step, compares with what it set', () => {
+    const l = lessonOf(step({}, inputs({ a: 7 }), row(1)), step({}, inputs({ a: 7, f: 2 })));
+    expect(inputParts(l, 0)).toEqual(['a', 'b', 'f']);
+    expect(inputParts(l, 1)).toEqual(['f']);
+  });
+
+  it('works on a board with no sequence', () => {
+    const l = lessonOf(step({}, inputs({ a: 1 })), step({}, inputs({ a: 1 })));
+    const bare = touchIndex(l, { componentIds: new Set(['a']) });
+    expect(bare.byStep[0]).toEqual([{ part: 'a', reasons: ['input'] }]);
+    expect(bare.byStep[1]).toEqual([]);
   });
 });

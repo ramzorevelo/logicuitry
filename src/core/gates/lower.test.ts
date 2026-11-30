@@ -10,7 +10,7 @@ import { withInputBubble, withOutputBubble } from './bubbleModel';
 function board(components: Component[], wires: Wire[]): Board {
   return {
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'b',
     name: 'b',
     components,

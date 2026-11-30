@@ -49,15 +49,15 @@ interface TourStop {
 const TOUR_STOPS: TourStop[] = [
   {
     target: '[data-tour="workbenches"]',
-    title: 'Three workbenches',
+    title: 'Four workbenches',
     body: (touch) => (
       <>
         Numbers &amp; Logic for conversions and Boolean algebra, Circuit for building, Device Lab
-        for what a gate does with voltage.
+        for what a gate does with voltage, States for drawing a state machine.
         {touch ? null : (
           <>
             {' '}
-            <Kbd>Ctrl+1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd> switch between them.
+            <Kbd>Ctrl+1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd> <Kbd>4</Kbd> switch between them.
           </>
         )}
       </>

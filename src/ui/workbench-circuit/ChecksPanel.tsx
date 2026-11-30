@@ -1,13 +1,20 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useCircuitStore } from './circuitStore';
 import { useLessonEditorStore } from '../lesson/lessonEditorStore';
-import { activeChecks, type ChecksView } from './checksView';
+import {
+  activeChecks,
+  checksThemeSnapshot,
+  subscribeChecksTheme,
+  type ChecksView,
+} from './checksView';
 import type { CheckRow, CheckSeverity } from '../../core/checks/checks';
 import { isBuiltinChipDef } from '../../core/parts/packages';
 
 /** The active tab's checks. Subscribed through a signature of the rows, not
  *  `rev`: a running sim bumps rev every frame, and the dock must not re-render with it. */
 export function useChecksView(): ChecksView {
+  // The route rows wait for the canvas theme, which arrives after the first render.
+  useSyncExternalStore(subscribeChecksTheme, checksThemeSnapshot);
   useCircuitStore((s) => {
     const v = activeChecks(s);
     return `${v.shown.map((r) => r.id + r.title + (r.detail ?? '')).join('|')}#${v.hidden.map((r) => r.id + r.title).join('|')}`;

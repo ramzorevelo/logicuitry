@@ -9,7 +9,7 @@ import type {
 import type { Rect, Vec2 } from '../../render/scene';
 import type { Theme } from '../../render/theme';
 import { symbolBounds } from '../../render/glyphs/symbol';
-import { computeWireRoutes, polylineCrossesAny } from './wireGeom';
+import { computeWireRouting, polylineCrossesAny, type WireRouting } from './wireGeom';
 
 // Every store edit clones the circuit, so array identity is a sound change
 // key: an unchanged array is unchanged content. Without this, a board of a few
@@ -26,13 +26,19 @@ interface GeometryEntry {
   value: Map<string, ComponentGeometry>;
 }
 
+/** A memoised routing: shared by every caller, so never mutated. */
+export interface SharedRouting {
+  readonly routes: ReadonlyMap<string, Vec2[]>;
+  readonly unclear: ReadonlySet<string>;
+}
+
 interface RouteEntry {
   components: readonly Component[];
   junctions: readonly Junction[];
   chipLib: ChipLibrary;
   theme: Theme;
   grid: number;
-  value: Map<string, Vec2[]>;
+  value: WireRouting;
 }
 
 interface SymbolEntry {
@@ -102,6 +108,16 @@ export function circuitRoutes(
   theme: Theme,
   grid: number,
 ): ReadonlyMap<string, Vec2[]> {
+  return circuitRouting(circuit, chipLib, theme, grid).routes;
+}
+
+/** `circuitRoutes` with the unclear set, from the same memo. */
+export function circuitRouting(
+  circuit: Pick<Circuit, 'components' | 'junctions' | 'wires'>,
+  chipLib: ChipLibrary,
+  theme: Theme,
+  grid: number,
+): SharedRouting {
   const hit = routeCache.get(circuit.wires);
   if (
     hit &&
@@ -112,7 +128,7 @@ export function circuitRoutes(
     hit.grid === grid
   )
     return hit.value;
-  const value = computeWireRoutes(
+  const value = computeWireRouting(
     circuit.wires,
     endResolver(circuit, chipLib, theme),
     circuitBounds(circuit.components, chipLib, theme),
@@ -141,13 +157,25 @@ export function previewRoutes(
   theme: Theme,
   grid: number,
 ): ReadonlyMap<string, Vec2[]> {
-  const committed = circuitRoutes(base, chipLib, theme, grid);
+  return previewRouting(board, base, chipLib, theme, grid).routes;
+}
+
+/** `previewRoutes` with the unclear set. */
+export function previewRouting(
+  board: Pick<Circuit, 'components' | 'junctions' | 'wires'>,
+  base: Pick<Circuit, 'components' | 'junctions' | 'wires'>,
+  chipLib: ChipLibrary,
+  theme: Theme,
+  grid: number,
+): SharedRouting {
+  const routing = circuitRouting(base, chipLib, theme, grid);
+  const committed = routing.routes;
   if (
     board.components === base.components &&
     board.junctions === base.junctions &&
     board.wires === base.wires
   )
-    return committed;
+    return routing;
   const baseComponents = new Map(base.components.map((c) => [c.id, c]));
   const baseJunctions = new Map(base.junctions.map((j) => [j.id, j]));
   const baseWires = new Map(base.wires.map((w) => [w.id, w]));
@@ -175,7 +203,7 @@ export function previewRoutes(
     )
       dirty.add(w.id);
   }
-  return computeWireRoutes(
+  return computeWireRouting(
     board.wires,
     endResolver(board, chipLib, theme),
     circuitBounds(board.components, chipLib, theme),

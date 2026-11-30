@@ -22,6 +22,11 @@ export const WIRE_BODY_HIT_RADIUS = 4; // px at 100% zoom
  *  not. */
 export const TOUCH_HIT_RADIUS = 22; // px at 100% zoom
 
+/** The loose pin target for a device, in screen px: a finger never gets
+ *  less than the mouse, though the touch floor alone is smaller. */
+export const loosePinRadius = (touch: boolean): number =>
+  Math.max(LOOSE_HIT_RADIUS, touch ? TOUCH_HIT_RADIUS : 0);
+
 export interface HitScale {
   zoom: number;
   presentation?: boolean;

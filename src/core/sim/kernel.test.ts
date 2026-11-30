@@ -945,3 +945,32 @@ describe('kernel: logicSettled', () => {
     expect(sim.logicSettled).toBe(true);
   });
 });
+
+describe('kernel: a pull-up and pull-down fighting', () => {
+  it('reads X while nothing drives the net, and the driver once one does', () => {
+    const b = board({
+      components: [
+        comp('pu', 'pullup'),
+        comp('pd', 'pulldown'),
+        comp('p', 'probe', undefined, 'N'),
+        comp('t', 'tristate'),
+        comp('en', 'toggle', undefined, 'EN'),
+        comp('d', 'toggle', undefined, 'D'),
+      ],
+      wires: [
+        wire('w1', ['pu', 'p'], ['p', 'a']),
+        wire('w2', ['pd', 'p'], ['p', 'a']),
+        wire('w3', ['t', 'y'], ['p', 'a']),
+        wire('w4', ['en', 'y'], ['t', 'en']),
+        wire('w5', ['d', 'y'], ['t', 'a']),
+      ],
+    });
+    const sim = new Simulator(compile(b, lib(), { resolveConflicts: true }), idealDelay);
+    sim.powerOn();
+    expect(toString(sim.netValueByPath('main/N'), 1)).toBe('X');
+    sim.setToggle('main/D', true);
+    sim.setToggle('main/EN', true);
+    sim.settle();
+    expect(toString(sim.netValueByPath('main/N'), 1)).toBe('1');
+  });
+});

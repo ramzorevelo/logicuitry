@@ -16,6 +16,7 @@ export const SHORTCUTS = {
   copy: 'Ctrl+C',
   paste: 'Ctrl+V',
   duplicate: 'Shift+D',
+  rename: 'F2',
   delete: 'Del',
   // Cut always heals what it takes out; the menu's Delete and reconnect is the
   // same heal without the clipboard, so it carries no key of its own.

@@ -14,7 +14,7 @@ import type { Board, ChipDef, Lesson } from '../core/model/types';
 
 const board = (name: string): Board => ({
   format: 'lcir.board',
-  formatVersion: 16,
+  formatVersion: 17,
   id: 'b1',
   name,
   components: [],
@@ -38,7 +38,7 @@ describe('parseBoard', () => {
       components: [{ id: 'i', kind: 'input', pos: { x: 0, y: 0 } }],
     };
     const out = parseBoard(JSON.stringify(v2));
-    expect(out.formatVersion).toBe(16);
+    expect(out.formatVersion).toBe(17);
     expect(out.components[0]!.kind).toBe('inport');
   });
 
@@ -49,7 +49,7 @@ describe('parseBoard', () => {
       components: [{ id: 'u', kind: 'timer555' as const, pos: { x: 0, y: 0 }, params }],
     };
     const out = parseBoard(serializeDocument(b));
-    expect(out.formatVersion).toBe(16);
+    expect(out.formatVersion).toBe(17);
     expect(out.components[0]!.params).toEqual(params);
   });
 
@@ -73,6 +73,20 @@ describe('parseBoard', () => {
     expect(parseBoard(serializeDocument(b))).toEqual(b);
   });
 
+  it('round-trips state machines and drops a bad one on the way in', () => {
+    const good = {
+      id: 'm',
+      name: 'M',
+      bits: ['main/u1.1Q'],
+      states: [{ name: 'A', code: 0 }],
+      reset: 'A',
+    };
+    const b: Board = { ...board('fsm'), stateMachines: [good] };
+    expect(parseBoard(serializeDocument(b)).stateMachines).toEqual([good]);
+    const bad = { ...b, stateMachines: [{ ...good, bits: [] }, good] };
+    expect(parseBoard(JSON.stringify(bad)).stateMachines).toEqual([good]);
+  });
+
   it('rejects a chip file by format rather than loading it as a board', () => {
     const chip: ChipDef = {
       format: 'lcir.chip',
@@ -92,7 +106,7 @@ describe('parseBoard', () => {
 
 const lesson = (title: string): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l1',
   title,
   workbench: 'circuit',

@@ -93,6 +93,75 @@ describe('a paused button click', () => {
     expect(st().pinSignal('q', 'a')).toBe('1');
     expect(st().buttonHeld('ck')).toBe(false);
   });
+
+  it('a press marks the button pending', () => {
+    st().setButtonHeld('ck', true);
+    expect([...(st().flippedPending() ?? [])]).toEqual(['ck']);
+  });
+});
+
+describe('the pending mark on a flipped input', () => {
+  const marked = () => [...(st().flippedPending() ?? [])].sort();
+  const stepToSettled = () => {
+    for (let i = 0; i < 20 && st().canSettle(); i++) st().gateStep();
+  };
+
+  it('marks each switch flipped while paused', () => {
+    expect(marked()).toEqual([]);
+    st().toggleInput('sw1');
+    st().toggleInput('sw2');
+    expect(marked()).toEqual(['sw1', 'sw2']);
+  });
+
+  it('stays through a gate step that has not settled', () => {
+    st().toggleInput('sw1');
+    st().settle();
+    st().toggleInput('sw2');
+    st().gateStep();
+    expect(st().canSettle()).toBe(true);
+    expect(marked()).toEqual(['sw2']);
+  });
+
+  it('Settle clears it', () => {
+    st().toggleInput('sw1');
+    st().settle();
+    expect(marked()).toEqual([]);
+  });
+
+  it('gate steps that reach settled clear it, and a later flip starts afresh', () => {
+    st().toggleInput('sw1');
+    stepToSettled();
+    expect(marked()).toEqual([]);
+    st().toggleInput('sw2');
+    expect(marked()).toEqual(['sw2']);
+  });
+
+  it('Run clears it, and pausing again does not bring it back', () => {
+    st().toggleInput('sw1');
+    st().toggleRun();
+    expect(marked()).toEqual([]);
+    st().toggleRun();
+    expect(marked()).toEqual([]);
+  });
+
+  it('a flip while running is not marked', () => {
+    st().toggleRun();
+    st().toggleInput('sw1');
+    st().toggleRun();
+    expect(marked()).toEqual([]);
+  });
+
+  it('power off and a load clear it', () => {
+    st().toggleInput('sw1');
+    st().power();
+    expect(st().flippedPending()).toBeUndefined();
+    st().power();
+    expect(marked()).toEqual([]);
+    st().toggleInput('sw1');
+    st().loadBoard(starterBoard());
+    st().power();
+    expect(marked()).toEqual([]);
+  });
 });
 
 describe('a paused sequence row', () => {

@@ -12,15 +12,15 @@ const sequence: BoardSequence = {
 };
 const board: LessonBoardView = { componentIds: new Set(['a', 'b', 'y', 'u1']), sequence };
 
+const answer = (prose = 'because'): LessonStep => ({ kind: 'answer', prose, actions: [] });
 const step = (kind: LessonStep['kind'], ...actions: LessonAction[]): LessonStep => ({
   kind,
   prose: '',
   actions,
-  ...(kind === 'predict' ? { answer: 'because' } : {}),
 });
 const lessonOf = (...steps: LessonStep[]): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l',
   title: 'L',
   workbench: 'circuit',
@@ -32,35 +32,32 @@ const off: LessonAction = { kind: 'power', on: false };
 describe('lessonWarnings', () => {
   it('is empty for a clean lesson', () => {
     const lesson = lessonOf(
-      step('narrate', on, { kind: 'row', index: 1, set: [1, 0], when: 'open' }),
-      step(
-        'predict',
-        { kind: 'row', index: 2, when: 'reveal' },
-        { kind: 'highlight', components: ['y'] },
-      ),
+      step('narrate', on, { kind: 'row', index: 1, set: [1, 0] }),
+      step('predict', { kind: 'highlight', components: ['y'] }, { kind: 'tab', tab: 'checks' }),
+      { ...answer(), actions: [{ kind: 'row', index: 2 }] },
     );
     expect(lessonWarnings(lesson, board)).toEqual([]);
   });
 
   it('flags a row past the end of the sequence', () => {
-    const lesson = lessonOf(step('narrate', on, { kind: 'row', index: 3, when: 'open' }));
+    const lesson = lessonOf(step('narrate', on, { kind: 'row', index: 3 }));
     expect(lessonWarnings(lesson, board)).toEqual([{ kind: 'row-past-end', step: 0, index: 3 }]);
   });
 
   it('flags a row whose saved values differ from the board, but not one with none saved', () => {
     const lesson = lessonOf(
-      step('narrate', on, { kind: 'row', index: 1, set: [1, 1], when: 'open' }),
-      step('narrate', { kind: 'row', index: 1, when: 'open' }),
+      step('narrate', on, { kind: 'row', index: 1, set: [1, 1] }),
+      step('narrate', { kind: 'row', index: 1 }),
     );
     expect(lessonWarnings(lesson, board)).toEqual([{ kind: 'row-changed', step: 0, index: 1 }]);
   });
 
   it('flags a row applied while the board is off, simulating power from unpowered', () => {
     const lesson = lessonOf(
-      step('narrate', { kind: 'row', index: 0, when: 'open' }),
-      step('narrate', on, { kind: 'row', index: 1, when: 'open' }),
-      step('narrate', { kind: 'row', index: 2, when: 'open' }, off),
-      step('narrate', { kind: 'row', index: 0, when: 'open' }),
+      step('narrate', { kind: 'row', index: 0 }),
+      step('narrate', on, { kind: 'row', index: 1 }),
+      step('narrate', { kind: 'row', index: 2 }, off),
+      step('narrate', { kind: 'row', index: 0 }),
     );
     expect(lessonWarnings(lesson, board)).toEqual([
       { kind: 'row-while-off', step: 0, index: 0 },
@@ -68,13 +65,8 @@ describe('lessonWarnings', () => {
     ]);
   });
 
-  it('takes power from the open phase before a held-back row', () => {
-    const lesson = lessonOf(step('predict', { kind: 'row', index: 1, when: 'reveal' }, on));
-    expect(lessonWarnings(lesson, board)).toEqual([]);
-  });
-
   it('flags a row when the board has no sequence', () => {
-    const lesson = lessonOf(step('narrate', on, { kind: 'row', index: 0, when: 'open' }));
+    const lesson = lessonOf(step('narrate', on, { kind: 'row', index: 0 }));
     const bare = { componentIds: board.componentIds };
     expect(lessonWarnings(lesson, bare)).toEqual([{ kind: 'no-sequence', step: 0, index: 0 }]);
   });
@@ -96,21 +88,98 @@ describe('lessonWarnings', () => {
     expect(lessonWarnings(lesson, board)).toEqual([{ kind: 'inside-chip', step: 0, id: 'zz/g1' }]);
   });
 
-  it('flags a predict step with nothing to reveal', () => {
-    const bare: LessonStep = { kind: 'predict', prose: '?', actions: [], answer: '  ' };
+  it('flags a predict step whose answer is empty and has no right choice', () => {
+    const bare: LessonStep = { kind: 'predict', prose: '?', actions: [] };
     const choices: LessonStep = { ...bare, choices: [{ text: 'x' }, { text: 'y' }] };
     const right: LessonStep = { ...bare, choices: [{ text: 'x', right: true }] };
-    const answered: LessonStep = { kind: 'predict', prose: '?', actions: [], answer: 'It is.' };
-    expect(lessonWarnings(lessonOf(bare, choices, right, answered), board)).toEqual([
+    const lesson = lessonOf(
+      bare,
+      answer('  '),
+      choices,
+      answer(''),
+      right,
+      answer(''),
+      bare,
+      answer(),
+    );
+    expect(lessonWarnings(lesson, board)).toEqual([
       { kind: 'nothing-to-reveal', step: 0 },
-      { kind: 'nothing-to-reveal', step: 1 },
+      { kind: 'nothing-to-reveal', step: 2 },
+    ]);
+  });
+
+  it('flags a gate or pulse on a predict step, not setup rows or inputs', () => {
+    const fine = step(
+      'predict',
+      on,
+      { kind: 'timing', mode: 'ideal' },
+      { kind: 'highlight', components: ['y'] },
+      { kind: 'tab', tab: 'waveform' },
+    );
+    const outcomes: LessonAction[] = [
+      { kind: 'row', index: 0 },
+      { kind: 'inputs', set: { a: 1 } },
+      { kind: 'gate', n: 1 },
+      { kind: 'pulse', clock: 'a' },
+    ];
+    const lesson = lessonOf(
+      fine,
+      answer(),
+      ...outcomes.flatMap((o) => [step('predict', on, o), answer()]),
+    );
+    expect(lessonWarnings(lesson, board).filter((w) => w.kind === 'predict-shows-outcome')).toEqual(
+      [6, 8].map((s) => ({ kind: 'predict-shows-outcome', step: s })),
+    );
+  });
+});
+
+describe('inputs and gate warnings', () => {
+  const inputWidths = new Map([
+    ['a', 4],
+    ['b', 1],
+  ]);
+  const view: LessonBoardView = { ...board, inputWidths };
+  const set = (values: Record<string, number>): LessonAction => ({ kind: 'inputs', set: values });
+
+  it('is empty for inputs that are switches, with values that fit', () => {
+    expect(lessonWarnings(lessonOf(step('narrate', set({ a: 15, b: 1 }))), view)).toEqual([]);
+  });
+
+  it('flags an empty set, a missing part, a part that is not a switch, and a value too wide', () => {
+    const lesson = lessonOf(
+      step('narrate', set({})),
+      step('narrate', set({ gone: 1, y: 0, a: 16, b: 2 })),
+    );
+    expect(lessonWarnings(lesson, view)).toEqual([
+      { kind: 'inputs-empty', step: 0 },
+      { kind: 'input-missing', step: 1, id: 'gone' },
+      { kind: 'input-not-switch', step: 1, id: 'y' },
+      { kind: 'input-too-wide', step: 1, id: 'a', value: 16, width: 4 },
+      { kind: 'input-too-wide', step: 1, id: 'b', value: 2, width: 1 },
+    ]);
+  });
+
+  it('skips the switch check when the view does not know the inputs', () => {
+    expect(lessonWarnings(lessonOf(step('narrate', set({ y: 9 }))), board)).toEqual([]);
+  });
+
+  it('flags a gate step while the board is off', () => {
+    const gate: LessonAction = { kind: 'gate', n: 1 };
+    const lesson = lessonOf(
+      step('narrate', gate),
+      step('narrate', on, gate),
+      step('narrate', off, gate),
+    );
+    expect(lessonWarnings(lesson, view)).toEqual([
+      { kind: 'gate-while-off', step: 0 },
+      { kind: 'gate-while-off', step: 2 },
     ]);
   });
 });
 
 describe('pulse warnings', () => {
   const clocked: LessonBoardView = { ...board, clockIds: new Set(['clk']) };
-  const pulse = (clock: string): LessonAction => ({ kind: 'pulse', clock, when: 'open' });
+  const pulse = (clock: string): LessonAction => ({ kind: 'pulse', clock });
 
   it('is empty for a powered pulse on a clock', () => {
     expect(lessonWarnings(lessonOf(step('narrate', on, pulse('clk'))), clocked)).toEqual([]);
@@ -130,12 +199,6 @@ describe('pulse warnings', () => {
       { kind: 'pulse-while-off', step: 0, clock: 'clk' },
     ]);
   });
-
-  it('a held-back pulse fires after the open-phase power', () => {
-    const held: LessonAction = { kind: 'pulse', clock: 'clk', when: 'reveal' };
-    const lesson = lessonOf(step('predict', held, on));
-    expect(lessonWarnings(lesson, clocked)).toEqual([]);
-  });
 });
 
 describe('warningText', () => {
@@ -152,7 +215,26 @@ describe('warningText', () => {
     ],
     [
       { kind: 'nothing-to-reveal', step: 0 },
-      'Nothing to reveal: add an answer or mark a right choice',
+      'Nothing to reveal: write the answer or mark a right choice',
+    ],
+    [{ kind: 'inputs-empty', step: 0 }, 'Set inputs names no inputs'],
+    [{ kind: 'input-missing', step: 0, id: 'a' }, 'Input a is no longer on the board'],
+    [
+      { kind: 'input-not-switch', step: 0, id: 'y' },
+      'y is not a toggle, button or SPDT switch on the board',
+    ],
+    [
+      { kind: 'input-too-wide', step: 0, id: 'a', value: 16, width: 4 },
+      'Input a is 4 bits wide; 16 does not fit',
+    ],
+    [
+      { kind: 'input-too-wide', step: 0, id: 'b', value: 2, width: 1 },
+      'Input b is 1 bit wide; 2 does not fit',
+    ],
+    [{ kind: 'gate-while-off', step: 0 }, 'Gate step while the board is off'],
+    [
+      { kind: 'predict-shows-outcome', step: 0 },
+      'The question steps the board, so the class sees the outcome before predicting: move the step or pulse to the answer',
     ],
     [
       { kind: 'pulse-no-clock', step: 0, clock: 'u1' },

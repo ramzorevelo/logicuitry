@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as bv from '../core/value/busValue';
 import type { Track } from '../core/timing/traceView';
 import {
+  axisHeightFor,
   chevronRect,
+  defaultWaveformMetrics,
   formatTimePs,
   laneOriginPath,
   layoutWaveform,
@@ -86,6 +88,17 @@ describe('waveformOrderKey (chevron expand must not reset user reorder)', () => 
   });
 });
 
+describe('axisHeightFor', () => {
+  it('keeps the desktop band at 12 px text', () => {
+    expect(axisHeightFor(12)).toBe(defaultWaveformMetrics.axisH);
+  });
+
+  it('grows to hold two lines of a phone-size text', () => {
+    // Tick labels at +6, the cursor stamp a line and a 2 px gap below.
+    expect(axisHeightFor(16)).toBe(6 + 16 + 2 + 16);
+  });
+});
+
 describe('chevronRect', () => {
   it('sits inside the row rect, vertically centered', () => {
     const r = chevronRect({ x: 120, y: 40, w: 500, h: 30 });
@@ -148,5 +161,19 @@ describe('layoutWaveform', () => {
       expect(tick.t).toBeLessThanOrEqual(100_000);
       expect(tick.label).toMatch(/ps|ns|us/);
     }
+  });
+});
+
+describe('state tracks', () => {
+  it('never read as lane rows, even when the machine id ends in #n', () => {
+    expect(laneOriginPath('fsm:m#1')).toBeNull();
+  });
+
+  it('start above the board tracks until dragged, and a drag wins', () => {
+    const board = ['fsm:m', 'main/a', 'main/b'];
+    expect(waveformOrderKey('fsm:m', board, [])).toBeLessThan(
+      waveformOrderKey('main/a', board, []),
+    );
+    expect(waveformOrderKey('fsm:m', board, ['main/b', 'fsm:m'])).toBe(1);
   });
 });

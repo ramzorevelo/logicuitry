@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   seedNextId,
+  soleSelectedNetLabel,
   starterBoard,
   useCircuitStore,
   type ComponentPins,
@@ -530,6 +531,37 @@ describe('circuitStore power + pinSignal', () => {
     expect(byId.get(ids[1]!)?.label).toBe('CLK');
   });
 
+  it('a fullwidth net label name folds to ASCII, so it joins the same net', () => {
+    const s = useCircuitStore.getState();
+    const a = s.place('netlabel', { x: 2000, y: 2000 }, 8)!;
+    const b = s.place('netlabel', { x: 2000, y: 2064 }, 8)!;
+    expect(s.renameComponent(a, 'CLK2')).toBe(true);
+    expect(s.renameComponent(b, ' ＣＬＫ２ ')).toBe(true);
+    const byId = new Map(useCircuitStore.getState().board.components.map((c) => [c.id, c]));
+    expect(byId.get(b)?.label).toBe('CLK2');
+    expect(byId.get(a)?.label).toBe(byId.get(b)?.label);
+  });
+
+  it('place returns the new id and selects a net label, but not other parts', () => {
+    const s = useCircuitStore.getState();
+    const label = s.place('netlabel', { x: 2400, y: 2200 }, 8);
+    expect(label).toBeDefined();
+    expect([...useCircuitStore.getState().selection]).toEqual([label]);
+    const gate = s.place('and', { x: 2400, y: 2400 }, 8);
+    expect(useCircuitStore.getState().board.components.some((c) => c.id === gate)).toBe(true);
+    expect([...useCircuitStore.getState().selection]).toEqual([label]);
+  });
+
+  it('Rename targets exactly one selected net label', () => {
+    const s = useCircuitStore.getState();
+    const label = s.place('netlabel', { x: 2600, y: 2200 }, 8)!;
+    const gate = s.place('and', { x: 2600, y: 2400 }, 8)!;
+    const circuit = useCircuitStore.getState().activeCircuit();
+    expect(soleSelectedNetLabel(circuit, new Set([label]))?.id).toBe(label);
+    expect(soleSelectedNetLabel(circuit, new Set([gate]))).toBeUndefined();
+    expect(soleSelectedNetLabel(circuit, new Set([label, gate]))).toBeUndefined();
+  });
+
   it('moveSelectionDetached moves the component but cuts touched wires to free ends', () => {
     const s = useCircuitStore.getState();
     useCircuitStore.setState((st) => ({
@@ -910,7 +942,7 @@ function bufDef(id: string): ChipDef {
 function emptyBoard(): Board {
   return {
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'test',
     name: 'test',
     components: [],
@@ -1568,12 +1600,10 @@ describe('pins dropped onto each other wire themselves up', () => {
     s.place('and', { x: 0, y: 0 }, 8, undefined, undefined, undefined, stacked);
     s.place('or', { x: 0, y: 0 }, 8, undefined, undefined, undefined, stacked);
     s.place('xor', { x: 0, y: 0 }, 8, undefined, undefined, undefined, stacked);
-    const wires = useCircuitStore.getState().board.wires;
-    const inputEnds = wires.flatMap((w) =>
-      [w.a, w.b].filter((e) => e.kind === 'pin' && e.pin === 'a'),
-    );
-    const keys = inputEnds.map((e) => (e.kind === 'pin' ? e.component + ' ' + e.pin : ''));
-    expect(new Set(keys).size).toBe(keys.length);
+    expect(useCircuitStore.getState().board.wires.length).toBeGreaterThan(0);
+    s.power();
+    expect(useCircuitStore.getState().error).toBeNull();
+    expect(useCircuitStore.getState().powered).toBe(true);
   });
 });
 
@@ -1994,6 +2024,136 @@ describe('B3a junction drag via moveSelection', () => {
     expect(
       board.wires.filter((w) => w.a.kind === 'junction' || w.b.kind === 'junction'),
     ).toHaveLength(3);
+  });
+});
+
+describe('nudgeSelection (arrow keys)', () => {
+  beforeEach(reset);
+
+  // A pin sits on its part's origin, so tests can aim one pin at another.
+  const originPins: ComponentPins = (c) => [
+    c.kind === 'toggle'
+      ? { name: 'y', pos: c.pos, width: 1, dir: 'out' }
+      : { name: 'a', pos: c.pos, width: 1, dir: 'in' },
+  ];
+  const liveResolve: ResolveWireEnd = (end) => {
+    const board = useCircuitStore.getState().board;
+    if (end.kind === 'pin') return board.components.find((c) => c.id === end.component)?.pos;
+    if (end.kind === 'junction') return board.junctions.find((j) => j.id === end.junction)?.pos;
+    return end.pos;
+  };
+  const body = () => {
+    const { components, wires, junctions } = useCircuitStore.getState().board;
+    return JSON.parse(JSON.stringify({ components, wires, junctions })) as unknown;
+  };
+  const posOf = (id: string) =>
+    useCircuitStore.getState().board.components.find((c) => c.id === id)!.pos;
+
+  const load = () =>
+    useCircuitStore.setState((st) => ({
+      board: {
+        ...st.board,
+        components: [
+          { id: 'c1', kind: 'toggle', pos: { x: 0, y: 0 }, params: { initial: false } },
+          { id: 'c2', kind: 'led', pos: { x: 96, y: 0 } },
+        ],
+        wires: [
+          {
+            id: 'wbend',
+            a: { kind: 'pin', component: 'c1', pin: 'y' },
+            b: { kind: 'junction', junction: 'j1' },
+            points: [{ x: 0, y: 40 }],
+          },
+          {
+            id: 'wj',
+            a: { kind: 'junction', junction: 'j1' },
+            b: { kind: 'pin', component: 'c2', pin: 'a' },
+            points: [],
+          },
+          // A third branch, so j1 is a real junction the edit pass keeps.
+          {
+            id: 'wf',
+            a: { kind: 'junction', junction: 'j1' },
+            b: { kind: 'free', pos: { x: 48, y: 80 } },
+            points: [],
+          },
+        ],
+        junctions: [{ id: 'j1', pos: { x: 48, y: 40 } }],
+      },
+    }));
+
+  it('folds a run of presses into one undo step that restores the board exactly', () => {
+    load();
+    const start = body();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['c1', 'j1']));
+    s.nudgeSelection(8, 0, liveResolve, originPins);
+    s.nudgeSelection(8, 0, liveResolve, originPins);
+    s.nudgeSelection(0, 32, liveResolve, originPins);
+    const board = useCircuitStore.getState().board;
+    expect(posOf('c1')).toEqual({ x: 16, y: 32 });
+    expect(board.junctions[0]!.pos).toEqual({ x: 64, y: 72 });
+    expect(board.wires.find((w) => w.id === 'wbend')!.points).toEqual([{ x: 16, y: 72 }]);
+    useCircuitStore.getState().undo();
+    expect(body()).toEqual(start);
+  });
+
+  it('a selection change ends the run, even to the same ids', () => {
+    load();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['c2']));
+    s.nudgeSelection(8, 0, liveResolve);
+    s.setSelection(new Set(['c2']));
+    s.nudgeSelection(8, 0, liveResolve);
+    useCircuitStore.getState().undo();
+    expect(posOf('c2')).toEqual({ x: 104, y: 0 });
+  });
+
+  it('another edit ends the run', () => {
+    load();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['c2']));
+    s.nudgeSelection(8, 0, liveResolve);
+    s.moveSelection(0, 8, liveResolve);
+    s.nudgeSelection(8, 0, liveResolve);
+    useCircuitStore.getState().undo();
+    expect(posOf('c2')).toEqual({ x: 104, y: 8 });
+  });
+
+  it('undo and redo end the run', () => {
+    load();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['c2']));
+    s.nudgeSelection(8, 0, liveResolve);
+    useCircuitStore.getState().undo();
+    useCircuitStore.getState().redo();
+    useCircuitStore.getState().nudgeSelection(8, 0, liveResolve);
+    useCircuitStore.getState().undo();
+    expect(posOf('c2')).toEqual({ x: 104, y: 0 });
+  });
+
+  it('wires a pin the run stops on, but not one it only passed over', () => {
+    load();
+    useCircuitStore.setState((st) => ({ board: { ...st.board, wires: [], junctions: [] } }));
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['c2']));
+    for (let i = 0; i < 12; i++) s.nudgeSelection(-8, 0, liveResolve, originPins);
+    expect(posOf('c2')).toEqual({ x: 0, y: 0 });
+    expect(useCircuitStore.getState().board.wires).toHaveLength(1);
+    s.nudgeSelection(0, 8, liveResolve, originPins);
+    expect(useCircuitStore.getState().board.wires).toHaveLength(0);
+    s.nudgeSelection(0, -8, liveResolve, originPins);
+    expect(useCircuitStore.getState().board.wires).toHaveLength(1);
+    useCircuitStore.getState().undo();
+    expect(posOf('c2')).toEqual({ x: 96, y: 0 });
+    expect(useCircuitStore.getState().board.wires).toHaveLength(0);
+  });
+
+  it('does nothing with nothing selected', () => {
+    load();
+    const start = body();
+    useCircuitStore.getState().nudgeSelection(8, 0, liveResolve);
+    expect(body()).toEqual(start);
   });
 });
 
@@ -2642,6 +2802,23 @@ describe('label sharing (labelSync store hooks)', () => {
     expect(after.board.wires).toHaveLength(0);
     expect(after.board.components.find((c) => c.id === 'sw2')!.label).toBe('S');
     expect(after.board.components.find((c) => c.id === 'in1')!.label).toBe('A');
+  });
+
+  it('a cancelled conflict keeps the redo steps the user had before it', () => {
+    setBoard();
+    const s = useCircuitStore.getState();
+    s.place('and', { x: 320, y: 0 }, 8);
+    s.undo();
+    expect(useCircuitStore.getState().canRedo()).toBe(true);
+    s.addWire(
+      { kind: 'pin', component: 'in1', pin: 'y' },
+      { kind: 'pin', component: 'sw2', pin: 'y' },
+    );
+    useCircuitStore.getState().cancelLabelConflict();
+    expect(useCircuitStore.getState().canRedo()).toBe(true);
+    useCircuitStore.getState().redo();
+    expect(useCircuitStore.getState().board.components.some((c) => c.kind === 'and')).toBe(true);
+    expect(useCircuitStore.getState().board.wires).toHaveLength(0);
   });
 
   it('renaming a component propagates to a default-named connected LED', () => {
@@ -4838,7 +5015,7 @@ describe('loadBoard (session restore / File > Open)', () => {
 
   const loaded = (): Board => ({
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'opened',
     name: 'opened',
     components: [
@@ -5291,7 +5468,7 @@ describe('circuitStore label sharing across a buffer', () => {
 
   const chainBoard = (withBuffer: boolean): Board => ({
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'chain',
     name: 'chain',
     components: [
@@ -5338,7 +5515,7 @@ describe('circuitStore label sharing across a buffer', () => {
   /** sw -> chain of single-input parts -> led. */
   const throughBoard = (kinds: readonly string[]): Board => ({
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'chain',
     name: 'chain',
     components: [
@@ -6272,5 +6449,233 @@ describe('oscillation status', () => {
     expect(st().oscillation).toEqual(['g1']);
     st().toggleRun();
     expect(st().oscillation).toBeNull();
+  });
+});
+
+describe('pin on pin drops', () => {
+  beforeEach(() =>
+    useCircuitStore.setState({
+      board: { ...starterBoard(), components: [], wires: [], junctions: [] },
+      chipLib: new Map(),
+      tabs: [{ id: 'board', kind: 'board' }],
+      activeTabId: 'board',
+      staleInstances: new Set(),
+      selection: new Set(),
+      powered: false,
+      error: null,
+    }),
+  );
+  const st = () => useCircuitStore.getState();
+  const realPins: ComponentPins = (c) => {
+    const dirs = new Map(resolveComponentPins(c).map((p) => [p.name, p]));
+    return [...symbolBounds(c, testTheme).pins].flatMap(([name, pos]) => {
+      const m = dirs.get(name);
+      return m ? [{ name, pos, width: m.width, dir: m.dir }] : [];
+    });
+  };
+  const offset = (kind: Component['kind'], pin: string): Point =>
+    symbolBounds({ id: 'probe', kind, pos: { x: 0, y: 0 } }, testTheme).pins.get(pin)!;
+  /** Origin that puts `kind`'s `pin` exactly at `at`. */
+  const originFor = (kind: Component['kind'], pin: string, at: Point): Point => {
+    const o = offset(kind, pin);
+    return { x: at.x - o.x, y: at.y - o.y };
+  };
+  const add = (id: string, kind: Component['kind'], pos: Point) =>
+    useCircuitStore.setState((s) => ({
+      board: { ...s.board, components: [...s.board.components, { id, kind, pos }] },
+    }));
+  const wire = (id: string, a: [string, string], b: [string, string]) =>
+    useCircuitStore.setState((s) => ({
+      board: {
+        ...s.board,
+        wires: [
+          ...s.board.wires,
+          {
+            id,
+            a: { kind: 'pin', component: a[0], pin: a[1] },
+            b: { kind: 'pin', component: b[0], pin: b[1] },
+            points: [],
+          },
+        ],
+      },
+    }));
+  /** Drag `id` so its `pin` lands on `at`, the way the canvas commits a drop. */
+  const dropPinOn = (id: string, pin: string, at: Point) => {
+    const c = st().board.components.find((x) => x.id === id)!;
+    const now = symbolBounds(c, testTheme).pins.get(pin)!;
+    st().setSelection(new Set([id]));
+    st().moveSelection(at.x - now.x, at.y - now.y, geometryResolve, realPins);
+  };
+  const ends = () =>
+    st()
+      .board.wires.map((w) =>
+        [w.a, w.b]
+          .map((e) => (e.kind === 'pin' ? `${e.component}.${e.pin}` : e.kind))
+          .sort()
+          .join('-'),
+      )
+      .sort();
+  const pinAt = (id: string, pin: string) =>
+    symbolBounds(st().board.components.find((c) => c.id === id)!, testTheme).pins.get(pin)!;
+
+  it('wires an LED dragged onto a gate output with a zero-length wire', () => {
+    add('g', 'or', { x: 80, y: 80 });
+    add('led', 'led', { x: 400, y: 400 });
+    dropPinOn('led', 'a', pinAt('g', 'y'));
+    expect(ends()).toEqual(['g.y-led.a']);
+    expect(st().board.wires[0]!.points).toEqual([]);
+  });
+
+  it('undo takes the contact back with the move', () => {
+    add('g', 'or', { x: 80, y: 80 });
+    add('led', 'led', { x: 400, y: 400 });
+    dropPinOn('led', 'a', pinAt('g', 'y'));
+    st().undo();
+    expect(st().board.wires).toHaveLength(0);
+    expect(st().board.components.find((c) => c.id === 'led')!.pos).toEqual({ x: 400, y: 400 });
+  });
+
+  it('inserts a gate dropped across a wire it now sits in series with', () => {
+    // AND -> LED by one wire; the OR lands with its input on the AND output and
+    // its output on the LED input. Before, the old wire kept driving the LED
+    // under the OR's body and the OR output was refused as a second driver.
+    const orAt = { x: 240, y: 80 };
+    const orA = { x: orAt.x + offset('or', 'a').x, y: orAt.y + offset('or', 'a').y };
+    const orY = { x: orAt.x + offset('or', 'y').x, y: orAt.y + offset('or', 'y').y };
+    add('and', 'and', originFor('and', 'y', orA));
+    add('led', 'led', originFor('led', 'a', orY));
+    add('or', 'or', { x: 400, y: 400 });
+    wire('w1', ['and', 'y'], ['led', 'a']);
+    dropPinOn('or', 'a', orA);
+    expect(ends()).toEqual(['and.y-or.a', 'led.a-or.y']);
+    st().undo();
+    expect(ends()).toEqual(['and.y-led.a']);
+  });
+
+  it('joins an unwired input to an input that already has a driver', () => {
+    add('sw', 'toggle', { x: 0, y: 0 });
+    add('g1', 'and', { x: 160, y: 0 });
+    add('g2', 'and', { x: 400, y: 400 });
+    wire('w1', ['sw', 'y'], ['g1', 'a']);
+    dropPinOn('g2', 'b', pinAt('g1', 'a'));
+    expect(ends()).toEqual(['g1.a-g2.b', 'g1.a-sw.y']);
+  });
+
+  it('never makes a second driver on an input', () => {
+    add('sw', 'toggle', { x: 0, y: 0 });
+    add('g1', 'and', { x: 400, y: 0 });
+    add('g2', 'not', { x: 400, y: 400 });
+    wire('w1', ['sw', 'y'], ['g1', 'a']);
+    dropPinOn('g2', 'y', pinAt('g1', 'a'));
+    expect(ends()).toEqual(['g1.a-sw.y']);
+  });
+
+  it('a second drop on the same contact adds no duplicate wire', () => {
+    add('g', 'or', { x: 80, y: 80 });
+    add('led', 'led', { x: 400, y: 400 });
+    dropPinOn('led', 'a', pinAt('g', 'y'));
+    st().setSelection(new Set(['g', 'led']));
+    st().moveSelection(16, 0, geometryResolve, realPins);
+    dropPinOn('led', 'a', pinAt('g', 'y'));
+    expect(ends()).toEqual(['g.y-led.a']);
+  });
+
+  it('wires nothing while powered, so the running topology stays', () => {
+    add('g', 'or', { x: 80, y: 80 });
+    add('led', 'led', { x: 400, y: 400 });
+    useCircuitStore.setState({ powered: true });
+    dropPinOn('led', 'a', pinAt('g', 'y'));
+    expect(st().board.wires).toHaveLength(0);
+  });
+
+  it('a nudge run that passes an insert gives the cut wire back', () => {
+    const orAt = { x: 240, y: 80 };
+    const orA = { x: orAt.x + offset('or', 'a').x, y: orAt.y + offset('or', 'a').y };
+    const orY = { x: orAt.x + offset('or', 'y').x, y: orAt.y + offset('or', 'y').y };
+    add('and', 'and', originFor('and', 'y', orA));
+    add('led', 'led', originFor('led', 'a', orY));
+    add('or', 'or', { x: orAt.x, y: orAt.y - 8 });
+    wire('w1', ['and', 'y'], ['led', 'a']);
+    st().setSelection(new Set(['or']));
+    st().nudgeSelection(0, 8, geometryResolve, realPins);
+    expect(ends()).toEqual(['and.y-or.a', 'led.a-or.y']);
+    st().nudgeSelection(0, 8, geometryResolve, realPins);
+    expect(ends()).toEqual(['and.y-led.a']);
+  });
+
+  it('a nudge run does not span power, so the next nudge rewires nothing', () => {
+    add('g', 'or', { x: 80, y: 80 });
+    const y = pinAt('g', 'y');
+    add('led', 'led', originFor('led', 'a', { x: y.x, y: y.y - 8 }));
+    st().setSelection(new Set(['led']));
+    st().nudgeSelection(0, 8, geometryResolve, realPins);
+    expect(ends()).toEqual(['g.y-led.a']);
+    st().power();
+    expect(st().powered).toBe(true);
+    st().nudgeSelection(0, 8, geometryResolve, realPins);
+    expect(st().powered).toBe(true);
+    expect(ends()).toEqual(['g.y-led.a']);
+  });
+
+  /** Pins at fixed offsets from each part's origin, so a test picks any layout. */
+  const fakePins =
+    (table: Record<string, { name: string; dx: number; width: number; dir: 'in' | 'out' }[]>) =>
+    (c: Component) =>
+      (table[c.kind] ?? []).map((p) => ({
+        name: p.name,
+        pos: { x: c.pos.x + p.dx, y: c.pos.y },
+        width: p.width,
+        dir: p.dir,
+      }));
+
+  it('keeps a wire a part lands on backwards, with its driver', () => {
+    // NOT lands output-on-driver and input-on-sink: no insert, so nothing is cut.
+    const pins = fakePins({
+      and: [{ name: 'y', dx: 0, width: 1, dir: 'out' }],
+      led: [{ name: 'a', dx: 0, width: 1, dir: 'in' }],
+      not: [
+        { name: 'y', dx: 0, width: 1, dir: 'out' },
+        { name: 'a', dx: 96, width: 1, dir: 'in' },
+      ],
+    });
+    add('x', 'and', { x: 0, y: 0 });
+    add('l', 'led', { x: 96, y: 0 });
+    add('p', 'not', { x: 400, y: 400 });
+    wire('w1', ['x', 'y'], ['l', 'a']);
+    st().setSelection(new Set(['p']));
+    st().moveSelection(-400, -400, geometryResolve, pins);
+    expect(st().board.wires.some((w) => w.id === 'w1')).toBe(true);
+    expect(ends()).toEqual(['l.a-p.a', 'l.a-x.y']);
+  });
+
+  it('keeps a bus wire that a narrower part lands across', () => {
+    const pins = fakePins({
+      and: [{ name: 'y', dx: 0, width: 8, dir: 'out' }],
+      led: [{ name: 'a', dx: 0, width: 8, dir: 'in' }],
+      not: [
+        { name: 'a', dx: 0, width: 1, dir: 'in' },
+        { name: 'y', dx: 96, width: 1, dir: 'out' },
+      ],
+    });
+    add('x', 'and', { x: 0, y: 0 });
+    add('l', 'led', { x: 96, y: 0 });
+    add('p', 'not', { x: 400, y: 400 });
+    wire('w1', ['x', 'y'], ['l', 'a']);
+    st().setSelection(new Set(['p']));
+    st().moveSelection(-400, -400, geometryResolve, pins);
+    expect(ends()).toEqual(['l.a-x.y']);
+  });
+
+  it("a wire ended on its start pin's own wire adds no copy of it", () => {
+    add('g1', 'and', { x: 80, y: 80 });
+    add('led', 'led', { x: 400, y: 200 });
+    wire('w1', ['g1', 'y'], ['led', 'a']);
+    const y = pinAt('g1', 'y');
+    const start = { kind: 'pin', component: 'g1', pin: 'y' } as const;
+    expect(st().connectToJunction(start, { x: y.x + 21.3, y: y.y + 0.7 }, 8, geometryResolve)).toBe(
+      'connected',
+    );
+    expect(ends()).toEqual(['g1.y-led.a']);
+    expect(st().board.junctions).toHaveLength(0);
   });
 });

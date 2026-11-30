@@ -1,7 +1,15 @@
 import type { Component } from './types';
 import type { CompiledCircuit } from './compile';
-import { getPrimitive, hasPrimitive } from '../sim/primitives/registry';
+import { CONNECTIVITY_KINDS, getPrimitive, hasPrimitive } from '../sim/primitives/registry';
 import { inputSlotPins, outputSlotPins } from './pinSlots';
+
+/** Whether pinNet can ever find a net for this component's pins, known without
+ *  a compile: net labels and the connectivity kinds get neither a primitive nor
+ *  a pin alias, so their pins read undefined even on a live net. */
+export function pinNetResolvable(comp: Component): boolean {
+  if (comp.kind === 'chip' || comp.kind === 'inport' || comp.kind === 'outport') return true;
+  return hasPrimitive(comp.kind) && comp.kind !== 'netlabel' && !CONNECTIVITY_KINDS.has(comp.kind);
+}
 
 /** Net index feeding a component pin, via the compiled path map; undefined for
  *  kinds compile strips. `path` is the component's `componentPaths` entry: a

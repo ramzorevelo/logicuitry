@@ -149,6 +149,45 @@ export function gateStatusText(s: GateStatusInput): string {
   return `t = ${elapsedText(s.run, s.ideal)}, ${nets}`;
 }
 
+export interface SimStatusInput {
+  powered: boolean;
+  running: boolean;
+  oscillating: boolean;
+  runBehind: boolean;
+  /** gateStatusText's line while paused; null otherwise. */
+  gateStatus: string | null;
+  /** A run's readout carries its own t, so the absolute sim time is left off. */
+  gateRunShown: boolean;
+  simTime: number | null;
+}
+
+/** The status line shown beside the sim controls, on the toolbar and the phone's quick panel. */
+export function simStatusText(s: SimStatusInput): string {
+  const time = s.simTime !== null && !s.gateRunShown ? ` · t = ${formatTimePs(s.simTime)}` : '';
+  if (!s.powered) return `off${time}`;
+  if (s.running) {
+    const state = s.oscillating
+      ? 'running, oscillating'
+      : s.runBehind
+        ? 'running, behind'
+        : 'running';
+    return state + time;
+  }
+  if (s.gateRunShown) return `${s.gateStatus}${s.oscillating ? ', oscillating' : ''}`;
+  if (s.oscillating) return `oscillating: press Run${time}`;
+  return (s.gateStatus ?? 'settled, paused') + time;
+}
+
+/** Parts a gate run still has pending, plus inputs flipped since the sim last settled. */
+export function withFlipped(
+  parts: ReadonlySet<string> | undefined,
+  flipped: ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined {
+  if (!flipped?.size) return parts;
+  if (!parts?.size) return flipped;
+  return new Set([...parts, ...flipped]);
+}
+
 export interface GateOverlay {
   /** Wires on a net the last press changed. */
   wires: ReadonlySet<string>;

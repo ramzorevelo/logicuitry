@@ -25,7 +25,7 @@ const chip = (id: string, uses: string[] = [], extra: Partial<ChipDef> = {}): Ch
 
 const boardUsing = (defIds: string[], chips?: ChipDef[]): Board => ({
   format: 'lcir.board',
-  formatVersion: 16,
+  formatVersion: 17,
   id: 'b',
   name: 'b',
   components: defIds.map((d, i) => inst(`c${i}`, d)),

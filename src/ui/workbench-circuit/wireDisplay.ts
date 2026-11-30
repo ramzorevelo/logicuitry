@@ -1,5 +1,6 @@
-import type { ChipLibrary, Circuit, Component, Wire } from '../../core/model/types';
+import type { ChipLibrary, Circuit, Component, Wire, WireEnd } from '../../core/model/types';
 import { netPins, type PinRef } from '../../core/gates/netGraph';
+import { pinNetResolvable } from '../../core/model/pinNet';
 import { resolveComponentPins } from '../../render/glyphs/symbol';
 import { wireBusWidth } from './busBadge';
 
@@ -8,8 +9,9 @@ import { wireBusWidth } from './busBadge';
 
 export interface WireDisplay {
   width: number;
-  /** The pin whose signal colours the wire: its own pin end, else the first
-   *  pin its net reaches. Undefined when the net holds no pin at all. */
+  /** The pin whose signal colours the wire: its own pin end that a compile
+   *  resolves, else the first such pin its net reaches, else its own pin end.
+   *  Undefined when the net holds no pin at all. */
   readPin: PinRef | undefined;
 }
 
@@ -80,15 +82,23 @@ export function wireDisplayInfo(
     const def = comp.defId ? chipLib.get(comp.defId) : undefined;
     return resolveComponentPins(comp, def).some((s) => s.name === ref.pin);
   };
+  const resolves = (ref: PinRef): boolean => {
+    const comp = byId.get(ref.component);
+    return !!comp && pinNetResolvable(comp) && hasPin(ref);
+  };
   const value = new Map<string, WireDisplay>();
   for (const wire of circuit.wires) {
-    let readPin: PinRef | undefined;
-    for (const end of [wire.a, wire.b])
-      if (!readPin && end.kind === 'pin' && hasPin(end)) readPin = end;
+    const ownPins = [wire.a, wire.b].filter(
+      (end): end is Extract<WireEnd, { kind: 'pin' }> => end.kind === 'pin' && hasPin(end),
+    );
+    let readPin: PinRef | undefined = ownPins.find(resolves);
+    // A net label or pull end reads nothing, so the net's other pins stand in.
     for (const end of [wire.a, wire.b]) {
-      if (readPin || end.kind === 'pin') continue;
-      readPin = netPins(circuit, end).find(hasPin);
+      if (readPin) break;
+      if (end.kind !== 'pin' || ownPins.includes(end))
+        readPin = netPins(circuit, end).find(resolves);
     }
+    readPin ??= ownPins[0];
     value.set(wire.id, { width: wireBusWidth(circuit, chipLib, wire), readPin });
   }
   cache.set(circuit.wires, { components: circuit.components, chipLib, value });

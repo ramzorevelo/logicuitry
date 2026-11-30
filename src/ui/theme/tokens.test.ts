@@ -25,6 +25,9 @@ function tokensRead(): Set<string> {
     Array.from(bridge.matchAll(/token\('(--[\w-]+)'\)/g), (m) => m[1] as string),
   );
   for (let i = 1; i <= 8; i++) names.add(`--kmap-g${i}`);
+  for (const c of ['red', 'black', 'blue', 'green', 'yellow', 'orange', 'white'])
+    names.add(`--bb-wire-${c}`);
+  for (const c of ['brown', 'violet', 'grey', 'gold', 'silver']) names.add(`--bb-band-${c}`);
   return names;
 }
 
@@ -62,6 +65,16 @@ describe('design tokens', () => {
     for (const t of THEMES) {
       const declared = declaredIn(`:root[data-theme='${t.name}']`);
       for (const name of palette) expect(declared).toContain(name);
+    }
+  });
+
+  it('every dark-ground theme restates the breadboard, which :root tunes for a pale one', () => {
+    for (const t of THEMES.filter((x) =>
+      block(`:root[data-theme='${x.name}']`).includes('color-scheme: dark'),
+    )) {
+      const declared = declaredIn(`:root[data-theme='${t.name}']`);
+      for (const name of ['--bb-body', '--bb-hole', '--bb-jumper-edge', '--bb-chip-body'])
+        expect(declared).toContain(name);
     }
   });
 });

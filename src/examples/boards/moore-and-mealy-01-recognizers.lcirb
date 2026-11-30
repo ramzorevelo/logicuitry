@@ -1,6 +1,6 @@
 {
   "format": "lcir.board",
-  "formatVersion": 16,
+  "formatVersion": 17,
   "id": "moore-and-mealy-01-recognizers",
   "name": "Moore and Mealy 01 recognizers",
   "components": [
@@ -1281,5 +1281,48 @@
       "mode": "key"
     },
     "hideExpected": true
-  }
+  },
+  "stateMachines": [
+    {
+      "id": "moore",
+      "name": "Moore",
+      "bits": [
+        "main/u1.2Q",
+        "main/u1.1Q"
+      ],
+      "states": [
+        {
+          "name": "Start",
+          "code": 0
+        },
+        {
+          "name": "Saw 0",
+          "code": 1
+        },
+        {
+          "name": "Saw 01",
+          "code": 2
+        }
+      ],
+      "reset": "Start"
+    },
+    {
+      "id": "mealy",
+      "name": "Mealy",
+      "bits": [
+        "main/u2.1Q"
+      ],
+      "states": [
+        {
+          "name": "Start",
+          "code": 0
+        },
+        {
+          "name": "Saw 0",
+          "code": 1
+        }
+      ],
+      "reset": "Start"
+    }
+  ]
 }

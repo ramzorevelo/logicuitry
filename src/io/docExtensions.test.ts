@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_EXT, CHIP_EXT, LESSON_EXT, isDocumentName } from './docExtensions';
+import {
+  BOARD_EXT,
+  BREADBOARD_EXT,
+  CHIP_EXT,
+  FSM_EXT,
+  LESSON_EXT,
+  isDocumentName,
+} from './docExtensions';
 
 describe('document extensions', () => {
   it('accepts boards, chips and lessons', () => {
     expect(isDocumentName(`adder${BOARD_EXT}`)).toBe(true);
     expect(isDocumentName(`half-adder${CHIP_EXT}`)).toBe(true);
     expect(isDocumentName(`alu-flags${LESSON_EXT}`)).toBe(true);
+    expect(isDocumentName(`adder${BREADBOARD_EXT}`)).toBe(true);
+    expect(isDocumentName(`traffic-light${FSM_EXT}`)).toBe(true);
+    expect(isDocumentName('TRAFFIC.LCIRF')).toBe(true);
   });
 
   it('still reads the pre-extension names, so older saves keep opening', () => {

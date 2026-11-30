@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "format": { "const": "lcir.lesson" },
-    "formatVersion": { "const": 5 },
+    "formatVersion": { "const": 6 },
     "id": { "type": "string", "minLength": 1 },
     "title": { "type": "string", "minLength": 1 },
     "workbench": { "enum": ["numbers", "gates", "circuit", "devicelab"] },
@@ -22,11 +22,10 @@
     "step": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["narrate", "predict", "widget"] },
+        "kind": { "enum": ["narrate", "predict", "answer", "widget"] },
         "prose": { "type": "string" },
         "actions": { "type": "array", "items": { "$ref": "#/$defs/action" } },
         "choices": { "type": "array", "items": { "$ref": "#/$defs/choice" } },
-        "answer": { "type": "string" },
         "widget": {
           "type": "object",
           "properties": {
@@ -111,10 +110,9 @@
           "properties": {
             "kind": { "const": "row" },
             "index": { "type": "integer", "minimum": 0 },
-            "set": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
-            "when": { "enum": ["open", "reveal"] }
+            "set": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
           },
-          "required": ["kind", "index", "when"],
+          "required": ["kind", "index"],
           "additionalProperties": false
         },
         {
@@ -157,10 +155,31 @@
           "type": "object",
           "properties": {
             "kind": { "const": "pulse" },
-            "clock": { "type": "string", "minLength": 1 },
-            "when": { "enum": ["open", "reveal"] }
+            "clock": { "type": "string", "minLength": 1 }
           },
-          "required": ["kind", "clock", "when"],
+          "required": ["kind", "clock"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "inputs" },
+            "set": {
+              "type": "object",
+              "propertyNames": { "minLength": 1 },
+              "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+            }
+          },
+          "required": ["kind", "set"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "gate" },
+            "n": { "type": "integer", "minimum": 1, "maximum": 999 }
+          },
+          "required": ["kind", "n"],
           "additionalProperties": false
         }
       ]

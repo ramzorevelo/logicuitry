@@ -14,6 +14,19 @@ export function parseConstantValue(text: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Moves a box anchored at `at` back inside `canvas`, top-left edge winning
+ *  when the box is the larger of the two. */
+export function clampIntoCanvas(
+  at: { x: number; y: number },
+  box: { w: number; h: number },
+  canvas: { w: number; h: number },
+): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.min(at.x, canvas.w - box.w)),
+    y: Math.max(0, Math.min(at.y, canvas.h - box.h)),
+  };
+}
+
 /** Keeps a double-click popup inside the canvas: default anchor is
  *  below-left of the component; flips to above when it would overflow the
  *  bottom edge, and to right-aligned (extending leftward) when it would

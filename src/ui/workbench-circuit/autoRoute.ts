@@ -80,6 +80,20 @@ const HUG = 12;
  *  apart are legible on a laptop and a smear on a lecture-room TV, so pay a
  *  few cells of detour to leave a lane between them. */
 const CROWD = 90;
+/** Rounds of rip-up-and-reroute before keeping the least-contested attempt. */
+const NEGOTIATE_ROUNDS = 6;
+/** Above this many nets a board gets one pass: every extra round re-routes it whole, and a big
+ *  board on the page's thread would freeze for tens of seconds. A count, not a clock, so a given
+ *  board still always routes the same way. */
+const NEGOTIATE_MAX_NETS = 40;
+/** A one-cell leg between two corners: the S-jog. On top of its two bends,
+ *  because a jog and a clean dogleg cost the same bends and only this tells
+ *  them apart. */
+const JOG = 4 * BEND;
+/** The same jog where one corner is a pin's lead, which the search never
+ *  walks. Lighter: a pin one grid off its partner's row has no clean route,
+ *  and a heavier price buys a four-bend detour instead of one honest jog. */
+const JOG_END = BEND;
 
 const DX = [1, -1, 0, 0];
 const DY = [0, 0, 1, -1];
@@ -186,6 +200,8 @@ interface Net {
 class Grid {
   readonly blocked: Uint8Array;
   readonly hug: Uint8Array;
+  /** Border cells opened so a pin can be approached along its face. */
+  readonly face: Uint8Array;
   /** Per cell, the owner id (see ownerId) of a pin there; 0 for no pin. */
   readonly pinOwner: Int32Array;
   /** Committed segments per orientation, so a later net prices running
@@ -196,8 +212,17 @@ class Grid {
    *  merging with itself, which is free; only another net's run is overlap. */
   readonly byH: Int32Array;
   readonly byV: Int32Array;
+  /** Owner of each unit segment, keyed by its lower cell: the per-cell marks
+   *  above cannot tell a shared segment from two runs meeting at a corner. */
+  readonly edgeH: Int32Array;
+  readonly edgeV: Int32Array;
+  /** Unit segments drawn by two nets, and the nets that drew them second:
+   *  read back by the negotiation loop. */
+  clashes = 0;
+  readonly forced = new Set<string>();
   /** Owner keys as small ints, so the search compares numbers, not strings. */
   private readonly owners = new Map<string, number>();
+  private readonly ownerNames: string[] = [];
   /** A* scratch, reused across searches: `best` is valid only where `seen`
    *  holds the current search's stamp, so no full-grid refill per search. */
   readonly best: Float64Array;
@@ -217,11 +242,14 @@ class Grid {
     const n = cols * rows;
     this.blocked = new Uint8Array(n);
     this.hug = new Uint8Array(n);
+    this.face = new Uint8Array(n);
     this.pinOwner = new Int32Array(n);
     this.usedH = new Uint8Array(n);
     this.usedV = new Uint8Array(n);
     this.byH = new Int32Array(n);
     this.byV = new Int32Array(n);
+    this.edgeH = new Int32Array(n);
+    this.edgeV = new Int32Array(n);
     this.best = new Float64Array(n * 4);
     this.from = new Int32Array(n * 4);
     this.seen = new Uint32Array(n * 4);
@@ -276,6 +304,7 @@ class Grid {
     if (id === undefined) {
       id = this.owners.size + 1;
       this.owners.set(key, id);
+      this.ownerNames.push(key);
     }
     return id;
   }
@@ -284,6 +313,30 @@ class Grid {
   openPin(i: number, owner: string): void {
     this.blocked[i] = 0;
     this.pinOwner[i] = this.ownerId(owner);
+  }
+
+  private openBorder(i: number): void {
+    if (this.blocked[i]) this.face[i] = 1;
+    this.blocked[i] = 0;
+  }
+
+  /** Whether any drawn segment (kept or routed) ends on or runs through `i`. */
+  touched(i: number): boolean {
+    return (
+      this.edgeH[i] !== 0 ||
+      (i > 0 && this.edgeH[i - 1] !== 0) ||
+      this.edgeV[i] !== 0 ||
+      (i >= this.cols && this.edgeV[i - this.cols] !== 0)
+    );
+  }
+
+  /** Sets (or with 0 clears) the owner of every unit segment along `run`. */
+  mark(run: readonly number[], owner: number): void {
+    for (let k = 1; k < run.length; k++) {
+      const a = run[k - 1]!;
+      const b = run[k]!;
+      (b - a === 1 || a - b === 1 ? this.edgeH : this.edgeV)[Math.min(a, b)] = owner;
+    }
   }
 
   /** Open the run of border cells a pin shares its face with, so a wire can
@@ -303,17 +356,34 @@ class Grid {
     if (pc === c0 || pc === c1)
       for (let r = r0; r <= r1; r++) {
         const i = this.idx(pc, r);
-        if (i >= 0) this.blocked[i] = 0;
+        if (i >= 0) this.openBorder(i);
       }
     if (pr === r0 || pr === r1)
       for (let c = c0; c <= c1; c++) {
         const i = this.idx(c, pr);
-        if (i >= 0) this.blocked[i] = 0;
+        if (i >= 0) this.openBorder(i);
       }
   }
 
-  commit(path: readonly number[], ownerKey: string): void {
+  /** Marks a drawn unit segment as `owner`'s, noting a clash with another net's. */
+  claim(a: number, b: number, owner: number): void {
+    const edges = b - a === 1 || a - b === 1 ? this.edgeH : this.edgeV;
+    const edge = Math.min(a, b);
+    const prior = edges[edge]!;
+    // Kept wiring never moves, so a clash with it is one no reordering can clear.
+    const kept = (id: number) => this.ownerNames[id - 1]!.startsWith('kept ');
+    if (prior && prior !== owner && !kept(prior) && !kept(owner)) {
+      this.clashes++;
+      this.forced.add(this.ownerNames[owner - 1]!);
+    }
+    edges[edge] = owner;
+  }
+
+  /** `routed` paths claim their segments later, from the emitted tree: a
+   *  search path can end in a branch that emit prunes, and that draws nothing. */
+  commit(path: readonly number[], ownerKey: string, routed = false): void {
     const owner = this.ownerId(ownerKey);
+
     for (let k = 1; k < path.length; k++) {
       const a = path[k - 1]!;
       const b = path[k]!;
@@ -324,6 +394,7 @@ class Grid {
       used[b] = 1;
       by[a] = owner;
       by[b] = owner;
+      if (!routed) this.claim(a, b, owner);
     }
   }
 }
@@ -361,6 +432,8 @@ class IdMint {
 interface BuiltNet {
   wires: Wire[];
   junctions: Junction[];
+  /** Each wire's cells, end to end, for the jog-removal pass. */
+  runs: number[][];
 }
 
 /**
@@ -376,6 +449,69 @@ export function autoRoute(input: AutoRouteInput): AutoRouteResult {
   if (nets.length === 0)
     return { wires: [...input.wires], junctions: [...input.junctions], routed: 0 };
 
+  const keptJunctionIds = kept.flatMap((w) =>
+    [w.a, w.b].flatMap((e) => (e.kind === 'junction' ? [e.junction] : [])),
+  );
+  const survivors = new Set(keptJunctionIds);
+  const rounds = nets.length <= NEGOTIATE_MAX_NETS ? NEGOTIATE_ROUNDS : 1;
+  const replacement = negotiate(rounds, (promoted) => {
+    const grid = prepareGrid(input, step, byId, nets, kept);
+    // Short nets first: they have the least freedom to detour, and a long net
+    // has room to go around whatever a short one commits.
+    const order = [...nets].sort(
+      (a, b) =>
+        (promoted.get(b.key) ?? 0) - (promoted.get(a.key) ?? 0) ||
+        halfPerimeter(a, grid) - halfPerimeter(b, grid) ||
+        (a.key < b.key ? -1 : 1),
+    );
+    const ids = new IdMint(
+      kept.map((w) => w.id),
+      keptJunctionIds,
+    );
+    const built = new Map<string, BuiltNet>();
+    for (const net of order) {
+      const b = routeNet(net, grid, ids);
+      if (b) built.set(net.key, b);
+    }
+    removeJogs(grid, built, order);
+    return { grid, built };
+  });
+  return stitch(input, nets, replacement, survivors);
+}
+
+/** Rip-up-and-reroute: a net forced onto another's run routes ahead next round. Not a flat
+ *  stub price (taxes every lane beside a DIP pin row) nor history costs (spent more bends). */
+function negotiate(
+  rounds: number,
+  attempt: (promoted: ReadonlyMap<string, number>) => {
+    grid: Grid;
+    built: Map<string, BuiltNet>;
+  },
+): Map<string, BuiltNet> {
+  const promoted = new Map<string, number>();
+  let best: Map<string, BuiltNet> | undefined;
+  let fewest = Infinity;
+  for (let round = 0; round < rounds; round++) {
+    const { grid, built } = attempt(promoted);
+    if (grid.clashes < fewest) {
+      fewest = grid.clashes;
+      best = built;
+    }
+    if (grid.clashes === 0) break;
+    for (const net of grid.forced) promoted.set(net, (promoted.get(net) ?? 0) + 1);
+  }
+  return best!;
+}
+
+/** A fresh grid for one routing round: pins, faces, kept wiring and each
+ *  net's pin and stub cells. */
+function prepareGrid(
+  input: AutoRouteInput,
+  step: number,
+  byId: ReadonlyMap<string, RoutableComponent>,
+  nets: readonly Net[],
+  kept: readonly Wire[],
+): Grid {
   const grid = makeGrid(input, step);
   const ownerOfPin = new Map<string, string>();
   for (const net of nets)
@@ -405,27 +541,7 @@ export function autoRoute(input: AutoRouteInput): AutoRouteResult {
       return stubCell(grid, net.cells[i]!, comp.bounds);
     });
   }
-
-  // Short nets first: they have the least freedom to detour, and a long net
-  // has room to go around whatever a short one commits.
-  const order = [...nets].sort(
-    (a, b) => halfPerimeter(a, grid) - halfPerimeter(b, grid) || (a.key < b.key ? -1 : 1),
-  );
-
-  const keptJunctionIds = kept.flatMap((w) =>
-    [w.a, w.b].flatMap((e) => (e.kind === 'junction' ? [e.junction] : [])),
-  );
-  const ids = new IdMint(
-    kept.map((w) => w.id),
-    keptJunctionIds,
-  );
-  const survivors = new Set(keptJunctionIds);
-  const replacement = new Map<string, BuiltNet>();
-  for (const net of order) {
-    const built = routeNet(net, grid, ids);
-    if (built) replacement.set(net.key, built);
-  }
-  return stitch(input, nets, replacement, survivors);
+  return grid;
 }
 
 function makeGrid(input: AutoRouteInput, step: number): Grid {
@@ -650,6 +766,13 @@ function routeNet(net: Net, grid: Grid, ids: IdMint): BuiltNet | undefined {
     if (stub !== pin) links.push([pin, stub]);
   }
 
+  const stubOut = new Map<number, number>();
+  net.stubs.forEach((stub, i) => {
+    const delta = stub - net.cells[i]!;
+    if (delta !== 0 && !stubOut.has(stub))
+      stubOut.set(stub, delta === 1 ? 0 : delta === -1 ? 1 : delta > 0 ? 2 : 3);
+  });
+
   const built = new Set<number>([net.stubs[0]!]);
   for (const [from, to] of steinerEdges(net.stubs, grid, net.key)) {
     // Route the edge the tree actually chose, from ITS branch point -- not
@@ -658,11 +781,11 @@ function routeNet(net: Net, grid: Grid, ids: IdMint): BuiltNet | undefined {
     // away and puts the trunk back where the greedy version had it. Prim
     // emits edges parent-first, so `from` is always already routed.
     if (built.has(to)) continue;
-    const path = search(grid, new Set<number>([from]), to, net.key);
+    const path = search(grid, new Set<number>([from]), to, net.key, stubOut);
     if (!path) return undefined;
     for (let k = 1; k < path.length; k++) links.push([path[k - 1]!, path[k]!]);
     for (const c of path) built.add(c);
-    grid.commit(path, net.key);
+    grid.commit(path, net.key, true);
   }
   return links.length ? emit(net, links, grid, ids) : undefined;
 }
@@ -772,6 +895,9 @@ function search(
   sources: ReadonlySet<number>,
   target: number,
   ownerKey: string,
+  /** Per stub cell, the move from its pin out onto it: the leg the search
+   *  never walks, needed to see a jog that ends on a pin. */
+  stubOut: ReadonlyMap<number, number> = new Map(),
 ): number[] | undefined {
   const owner = grid.ownerId(ownerKey);
   const { best, from, seen, cols, rows, blocked, pinOwner, hug, usedH, usedV, byH, byV } = grid;
@@ -824,7 +950,19 @@ function search(
       let cost = STEP;
       // A pin has a facing, so the first move off one is not a corner anybody
       // sees -- charging it would push routes into a dogleg to avoid it.
-      if (d !== dir && !pinHere) cost += BEND;
+      if (d !== dir && !pinHere) {
+        cost += BEND;
+        const prev = from[key]!;
+        if (prev >= 0) {
+          if (from[prev]! >= 0) {
+            if ((prev & 3) !== dir) cost += JOG;
+          } else if ((stubOut.get(prev >> 2) ?? dir) !== dir) cost += JOG_END;
+        }
+      }
+      if (next === target && d !== dir && !pinHere) {
+        const out = stubOut.get(target);
+        if (out !== undefined && (out ^ 1) !== d) cost += JOG_END;
+      }
       if (hug[next]) cost += HUG;
       if (pin && pin !== owner) cost += FOREIGN_PIN;
       const horizontal = d < 2;
@@ -886,6 +1024,9 @@ function emit(net: Net, links: readonly [number, number][], grid: Grid, ids: IdM
     }
   }
 
+  const owner = grid.ownerId(net.key);
+  for (const [a, links] of adj) for (const b of links) if (a < b) grid.claim(a, b, owner);
+
   const isNode = (c: number): boolean => pinCell.has(c) || (adj.get(c)?.size ?? 0) !== 2;
 
   const junctions: Junction[] = [];
@@ -900,6 +1041,7 @@ function emit(net: Net, links: readonly [number, number][], grid: Grid, ids: IdM
     pinCell.get(c) ?? { kind: 'junction', junction: junctionAt.get(c)! };
 
   const wires: Wire[] = [];
+  const runs: number[][] = [];
   const walked = new Set<string>();
   const edgeKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
   for (const start of [...adj.keys()].sort((a, b) => a - b)) {
@@ -917,16 +1059,115 @@ function emit(net: Net, links: readonly [number, number][], grid: Grid, ids: IdM
         prev = cur;
         cur = next;
       }
-      const pts = normalizeBends(run.map((c) => grid.pointOf(c)));
+      runs.push(run);
       wires.push({
         id: ids.wire(),
         a: endOf(run[0]!),
         b: endOf(run[run.length - 1]!),
-        points: pts.slice(1, -1),
+        points: bendsOf(grid, run),
       });
     }
   }
-  return { wires, junctions };
+  return { wires, junctions, runs };
+}
+
+function bendsOf(grid: Grid, run: readonly number[]): Vec2[] {
+  return normalizeBends(run.map((c) => grid.pointOf(c))).slice(1, -1);
+}
+
+/** Unit-step cells from `a` to `b` along one axis, both included. */
+function straight(grid: Grid, a: number, b: number): number[] {
+  const sameCol = a % grid.cols === b % grid.cols;
+  // Off-axis ends come back as a bare pair, which accept() rejects.
+  if (!sameCol && ((a / grid.cols) | 0) !== ((b / grid.cols) | 0)) return [a, b];
+  const step = sameCol ? Math.sign(b - a) * grid.cols : Math.sign(b - a);
+  const out = [a];
+  for (let c = a; c !== b; ) out.push((c += step));
+  return out;
+}
+
+/** Jog removal: slides one leg of a one-step Z onto untouched cells only. The search cannot see
+ *  a jog built from two tree edges' corners. */
+function removeJogs(grid: Grid, built: ReadonlyMap<string, BuiltNet>, order: readonly Net[]): void {
+  for (const net of order) {
+    const b = built.get(net.key);
+    if (!b) continue;
+    const owner = grid.ownerId(net.key);
+    b.runs.forEach((run, w) => {
+      for (let tries = 0; tries < run.length; tries++) {
+        const next = straightenOnce(grid, run, owner);
+        if (!next) break;
+        run = next;
+        b.runs[w] = run;
+        b.wires[w] = { ...b.wires[w]!, points: bendsOf(grid, run) };
+      }
+    });
+  }
+}
+
+/** The run with its first removable jog straightened, or undefined. */
+function straightenOnce(grid: Grid, run: number[], owner: number): number[] | undefined {
+  const corners = [0];
+  for (let k = 1; k + 1 < run.length; k++)
+    if (run[k]! - run[k - 1]! !== run[k + 1]! - run[k]!) corners.push(k);
+  corners.push(run.length - 1);
+  // corners[i - 1..i + 3] are z, a, b, c, d: a Z whose b -> c leg is one step.
+  for (let i = 1; i + 2 < corners.length; i++) {
+    const [ka, kb, kc] = [corners[i]!, corners[i + 1]!, corners[i + 2]!];
+    if (kc - kb !== 1) continue;
+    const v = run[kc]! - run[kb]!;
+    // Slide the leg before the jog across by v, or the leg after it back by v.
+    const candidates: number[][] = [];
+    if (i >= 1 && ka > 0) {
+      const z = corners[i - 1]!;
+      const a2 = run[ka]! + v;
+      const d = corners[i + 3] ?? -1;
+      if (d >= 0)
+        candidates.push([
+          ...run.slice(0, z),
+          ...straight(grid, run[z]!, a2).slice(0, -1),
+          ...straight(grid, a2, run[d]!).slice(0, -1),
+          ...run.slice(d),
+        ]);
+    }
+    const d = corners[i + 3];
+    const e = corners[i + 4];
+    if (d !== undefined && e !== undefined) {
+      const d2 = run[d]! - v;
+      candidates.push([
+        ...run.slice(0, ka + 1),
+        ...straight(grid, run[ka]!, d2).slice(1, -1),
+        ...straight(grid, d2, run[e]!),
+        ...run.slice(e + 1),
+      ]);
+    }
+    for (const cand of candidates) if (accept(grid, run, cand, owner)) return cand;
+  }
+  return undefined;
+}
+
+/** A straightened run is taken only if it is a simple path whose new cells are
+ *  free ground: no body, face, pin or any other drawn segment. */
+function accept(
+  grid: Grid,
+  run: readonly number[],
+  cand: readonly number[],
+  owner: number,
+): boolean {
+  if (cand[0] !== run[0] || cand[cand.length - 1] !== run[run.length - 1]) return false;
+  if (new Set(cand).size !== cand.length) return false;
+  for (let k = 1; k < cand.length; k++) {
+    const step = Math.abs(cand[k]! - cand[k - 1]!);
+    if (step !== 1 && step !== grid.cols) return false;
+  }
+  const old = new Set(run);
+  grid.mark(run, 0);
+  const ok = cand.every(
+    (c) =>
+      old.has(c) || (!grid.blocked[c] && !grid.face[c] && !grid.pinOwner[c] && !grid.touched(c)),
+  );
+  grid.mark(ok ? cand : run, owner);
+  return ok;
 }
 
 /** Rebuild the wire list in the original order, so a re-route reads as a

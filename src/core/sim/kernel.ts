@@ -3,7 +3,7 @@
 // ascending index order, and nothing here is random.
 
 import * as bv from '../value/busValue';
-import type { CompiledCircuit } from '../model/compile';
+import type { CompiledCircuit, NetPull } from '../model/compile';
 import { isStructuralHop, type DelayModel } from './delay';
 import { EventQueue } from './eventQueue';
 import { getPrimitive } from './primitives/registry';
@@ -76,8 +76,9 @@ export interface NextSlice {
 type Listener = (net: number, value: bv.BusValue, time: number) => void;
 
 /** Weak pulls claim only the bits every driver left floating. */
-function applyPull(value: bv.BusValue, pull: 0 | 1 | undefined): bv.BusValue {
+function applyPull(value: bv.BusValue, pull: NetPull | undefined): bv.BusValue {
   if (pull === undefined || !value.z) return value;
+  if (pull === 'x') return { v: value.v, x: (value.x | value.z) >>> 0, z: 0 };
   return { v: (value.v | (pull ? value.z : 0)) >>> 0, x: value.x, z: 0 };
 }
 

@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lcir/fsm.schema.json",
+  "title": "Logicuitry state machine (*.lcirf)",
+  "type": "object",
+  "properties": {
+    "format": { "const": "lcir.fsm" },
+    "formatVersion": { "const": 2 },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "type": { "enum": ["moore", "mealy"] },
+    "inputs": {
+      "type": "array",
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "width": { "type": "integer", "minimum": 1, "maximum": 8 }
+        },
+        "required": ["name", "width"],
+        "additionalProperties": false
+      }
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "outputs": { "$ref": "#/$defs/outputBits" }
+        },
+        "required": ["id", "name", "x", "y"],
+        "additionalProperties": false
+      }
+    },
+    "arrows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "from": { "type": "string", "minLength": 1 },
+          "to": { "type": "string", "minLength": 1 },
+          "cond": { "type": "string" },
+          "outputs": { "$ref": "#/$defs/outputBits" },
+          "bitsLabel": { "type": "boolean" },
+          "bend": { "type": "number" },
+          "loopAngle": { "type": "number" }
+        },
+        "required": ["id", "from", "to", "cond"],
+        "additionalProperties": false
+      }
+    },
+    "reset": { "type": "string", "minLength": 1 },
+    "encoding": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["binary", "gray", "onehot", "custom"] },
+        "codes": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^[01]{0,16}$" }
+        }
+      },
+      "required": ["kind"],
+      "additionalProperties": false
+    },
+    "arrowOutputs": { "enum": ["bits", "names"] }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "id",
+    "name",
+    "type",
+    "inputs",
+    "outputs",
+    "states",
+    "arrows",
+    "reset",
+    "encoding"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+    "outputBits": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[01]{1,8}$" }
+    }
+  }
+}

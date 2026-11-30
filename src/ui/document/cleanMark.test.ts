@@ -59,6 +59,50 @@ describe('dirty against the saved board', () => {
     expect(useCircuitStore.getState().hasTabEdits()).toBe(true);
   });
 
+  it('is clean again when undo returns to the saved board', () => {
+    const clean = board();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['sw1']));
+    s.nudgeSelection(8, 0);
+    expect(isDirtyAgainst(board(), clean)).toBe(true);
+    s.undo();
+    expect(isDirtyAgainst(board(), clean)).toBe(false);
+    s.redo();
+    expect(isDirtyAgainst(board(), clean)).toBe(true);
+    s.undo();
+    expect(isDirtyAgainst(board(), clean)).toBe(false);
+  });
+
+  it('is clean again after undoing a delete, which puts the part back where it was', () => {
+    const clean = board();
+    const order = clean.components.map((c) => c.id);
+    useCircuitStore.getState().deleteSelection(new Set([order[0]!]));
+    useCircuitStore.getState().undo();
+    expect(board().components.map((c) => c.id)).toEqual(order);
+    expect(isDirtyAgainst(board(), clean)).toBe(false);
+  });
+
+  it('is clean again after undoing the first group of a board that had none', () => {
+    const clean = board();
+    expect(clean.groups).toBeUndefined();
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['sw1', 'sw2']));
+    expect(s.groupSelection()).not.toBeNull();
+    s.undo();
+    expect(isDirtyAgainst(board(), clean)).toBe(false);
+  });
+
+  it('is dirty when undo leaves a board saved after an edit', () => {
+    const s = useCircuitStore.getState();
+    s.setSelection(new Set(['sw1']));
+    s.nudgeSelection(8, 0);
+    const saved = board();
+    s.undo();
+    expect(isDirtyAgainst(board(), saved)).toBe(true);
+    s.redo();
+    expect(isDirtyAgainst(board(), saved)).toBe(false);
+  });
+
   it('turns dirty on a timing switch, which the file saves', () => {
     const clean = board();
     useCircuitStore.getState().setTiming({ mode: 'datasheet' });

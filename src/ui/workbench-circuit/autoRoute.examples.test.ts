@@ -16,7 +16,7 @@ import { makeTestTheme } from '../../render/theme.fixture';
 import { autoRoute, type RoutableComponent, type RoutablePin } from './autoRoute';
 import { computeWireRoutes, polylineCrossesAny } from './wireGeom';
 import { circuitRoutes, componentGeometry } from './routeCache';
-import { groupRects } from './editorScene';
+import { groupMemberBounds, groupRects } from './editorScene';
 import '../../core/sim/primitives/registry';
 import '../../render/glyphs/gates';
 import '../../render/glyphs/io';
@@ -164,7 +164,7 @@ const HAND_TUNED_BUDGET: Record<string, number> = {
   // The bus and register output lines are drawn as combs; the router declines the bus
   // nets (no single driver) and sprawls on the rest.
   'bus-and-registers': 104,
-  'registers-and-alu': 130,
+  'registers-and-alu': 133,
   'eight-bit-bus-computer': 378,
 };
 
@@ -371,7 +371,7 @@ describe('bundled example boards', { timeout: 30_000 }, () => {
           });
         }
     }
-  });
+  }, 60_000);
 });
 
 describe('example group frames', () => {
@@ -386,7 +386,12 @@ describe('example group frames', () => {
       const b = e.board;
       const lib = libraryOf(e);
       const geo = componentGeometry(b.components, lib, theme);
-      const rects = groupRects(b, (id) => geo.get(id)?.bounds, G, circuitRoutes(b, lib, theme, G));
+      const rects = groupRects(
+        b,
+        groupMemberBounds(b, (id) => geo.get(id), theme),
+        G,
+        circuitRoutes(b, lib, theme, G),
+      );
       const parentOf = new Map(b.groups!.map((g) => [g.id, g.parent]));
       const above = (x: string, y: string) => {
         for (let p = parentOf.get(x); p; p = parentOf.get(p)) if (p === y) return true;

@@ -15,6 +15,7 @@ import { docFileWritable, exportDoc, filePickersSupported } from '../../io/fsAcc
 import {
   boardFileName,
   loadRecentBoards,
+  onRecentBoardsChanged,
   openBoardFile,
   pickDocumentFiles,
   readDocumentFile,
@@ -36,6 +37,7 @@ import type { DocFile } from '../../io/platform';
 import { EXAMPLES, type Example } from '../../examples';
 import { UnsavedChangesDialog } from '../workbench-circuit/UnsavedChangesDialog';
 import { useShellStore } from '../store';
+import { registerBoardOpener } from './boardRequests';
 import { getPrefs } from '../prefs';
 import { SHORTCUTS } from '../menu/shortcuts';
 import type { Menu } from '../menu/menuModel';
@@ -70,6 +72,24 @@ import {
 } from './embeddedChips';
 import { ChipsDifferDialog } from './ChipsDifferDialog';
 import { openChipFile, openChipFiles, type PickedChip } from './openChips';
+import { useBreadboardStore } from '../workbench-breadboard/breadboardStore';
+import { BREADBOARD_ENABLED } from '../../io/features';
+import {
+  breadboardSessionOf,
+  openBreadboardDoc,
+  restoreBreadboardSession,
+  saveBreadboard,
+  saveBreadboardAs,
+} from '../workbench-breadboard/breadboardDocument';
+import { useStatesStore } from '../workbench-states/statesStore';
+import { trail } from '../report/trail';
+import { logError } from '../report/errorLog';
+import {
+  dirtyMachineIds,
+  machineSessionOf,
+  openMachineDoc,
+  restoreMachineTabs,
+} from '../workbench-states/machineDocument';
 
 const AUTOSAVE_DEBOUNCE_MS = 400;
 
@@ -80,6 +100,13 @@ export function unsavedDetail(boardDirty: boolean, chipsDirty: boolean): string 
 }
 
 const editor = () => useLessonEditorStore.getState();
+const breadboard = () => useBreadboardStore.getState();
+/** The breadboard tab is the one Save, Save As and Export image act on. */
+const breadboardInFront = () => breadboard().front && breadboard().doc !== null;
+/** Whatever loads a board shows it: the breadboard steps behind. */
+const schematicToFront = () => breadboard().setFront(false);
+const showExport = (opts?: { print?: boolean }) =>
+  useExportDialog.getState().show(breadboardInFront() ? 'breadboard' : 'schematic', opts);
 
 /** An open lesson draft asks first; then `run`. */
 const afterLessonEditor = (action: string, run: () => void) => editor().requestClose(action, run);
@@ -124,6 +151,15 @@ export function useBoardDocument(): BoardDocument {
     return tab?.kind === 'def' ? tab.defId : null;
   });
   const chipDirty = useCircuitStore((s) => s.chipTabDirty(s.activeTabId));
+  const bbFront = useBreadboardStore((s) => s.front && s.doc !== null);
+  const bbDirty = useBreadboardStore((s) => s.doc !== null && s.doc !== s.clean);
+  const bbDoc = useBreadboardStore((s) => s.doc);
+  // States tabs ride in the same session record, so their edits trigger the autosave too.
+  const machineTabs = useStatesStore((s) => s.tabs);
+  const machineOrder = useStatesStore((s) => s.order);
+  const activeMachine = useStatesStore((s) => s.active);
+  const bbFile = useBreadboardStore((s) => s.file);
+  const bbPending = useBreadboardStore((s) => s.pendingDiscard);
   const chipReadOnly = useCircuitStore((s) => {
     const def = chipTabDefId ? s.chipLib.get(chipTabDefId) : undefined;
     return def !== undefined && isBuiltinChipDef(def);
@@ -149,6 +185,7 @@ export function useBoardDocument(): BoardDocument {
     }
     setDirty(isDirtyAgainst(board, cleanRef.current));
   }, [board]);
+  useEffect(() => trail('dirty', dirty ? 'on' : 'off'), [dirty]);
 
   // Held until ChipsDifferDialog answers; `then` loads the board.
   const [pendingChips, setPendingChips] = useState<{
@@ -208,6 +245,9 @@ export function useBoardDocument(): BoardDocument {
     restoreDone.current = loadSession()
       .then((session) => {
         if (!session) return;
+        // First and on its own: a board or chip tab that fails to restore must not cost the
+        // machines, or the next autosave would write the session without them.
+        restoreMachineTabs(session);
         const doc = parseDocument(serializeDocument(session.board));
         if (doc.format !== 'lcir.board') return;
         useOnboardingStore.getState().noteDocumentOpened();
@@ -217,7 +257,9 @@ export function useBoardDocument(): BoardDocument {
         setCurrentFile(session.file ?? null);
         cleanRef.current = restoredCleanMark(session.dirty, useCircuitStore.getState().board);
         setDirty(session.dirty);
+        trail('session restored', session.dirty ? 'dirty' : 'clean');
         restoreChipTabs(session);
+        restoreBreadboardSession(session);
       })
       .catch(() => {
         // A corrupt or stale session must never block startup: the starter
@@ -238,6 +280,8 @@ export function useBoardDocument(): BoardDocument {
             ...chipTabsOf(st, openChipFileOf),
             ...(currentFile ? { file: currentFile } : {}),
             dirty,
+            ...breadboardSessionOf(useBreadboardStore.getState()),
+            ...machineSessionOf(useStatesStore.getState()),
             savedAt: Date.now(),
           });
         })
@@ -246,16 +290,38 @@ export function useBoardDocument(): BoardDocument {
         });
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [rev, tabs, activeTabId, chipLib, currentFile, dirty, store]);
+  }, [
+    rev,
+    tabs,
+    activeTabId,
+    chipLib,
+    currentFile,
+    dirty,
+    store,
+    bbDoc,
+    bbFile,
+    bbDirty,
+    machineTabs,
+    machineOrder,
+    activeMachine,
+  ]);
 
-  // The menu bar builds its items up front, so the recent list loads on mount
-  // and again whenever the board's own file changes (which is what adds one).
+  // New breadboard from this schematic records which file it was built from.
+  useEffect(() => {
+    useBreadboardStore.setState({ schematicFileName: currentFile?.name ?? null });
+  }, [currentFile]);
+
+  // The menu bar builds its items up front, so the recent list loads on mount and again after
+  // each write to it: a schematic, chip or breadboard opened or saved as.
   const [recents, setRecents] = useState<RecentBoard[]>([]);
   useEffect(() => {
-    void loadRecentBoards()
-      .then(setRecents)
-      .catch(() => setRecents([]));
-  }, [currentFile]);
+    const reload = () =>
+      void loadRecentBoards()
+        .then(setRecents)
+        .catch(() => setRecents([]));
+    reload();
+    return onRecentBoardsChanged(reload);
+  }, []);
 
   // Anything that replaces the board asks first, and offers Save rather than
   // only discard/cancel. Held here until UnsavedChangesDialog answers; `run`
@@ -311,8 +377,10 @@ export function useBoardDocument(): BoardDocument {
   const openExample = (example: Example, then?: () => void) => {
     setExamplesOpen(false);
     guardDiscardRef.current(`Open ${example.name}`, () => {
+      schematicToFront();
       if (example.chips?.length) store.getState().loadChipDefs(structuredClone(example.chips));
       store.getState().loadBoard(structuredClone(example.board));
+      trail('open example');
       // An example ships no camera worth restoring, so it always frames --
       // the `fitOnOpen` preference governs the user's own boards only.
       store.getState().requestFit();
@@ -435,6 +503,7 @@ export function useBoardDocument(): BoardDocument {
       }
       guardDiscardRef.current(`Open ${found.board.name}`, () =>
         withEmbeddedChipsRef.current(found.board, 'ask', () => {
+          schematicToFront();
           store.getState().loadBoard(found.board);
           if (getPrefs().fitOnOpen) store.getState().requestFit();
           adoptFile(found.file, found.board);
@@ -447,6 +516,7 @@ export function useBoardDocument(): BoardDocument {
 
   const fileNew = () => {
     guardDiscard('Start a new board', () => {
+      schematicToFront();
       store.getState().loadBoard(starterBoard());
       // Like an example, the starter board ships no camera worth restoring, so
       // it always frames; `fitOnOpen` governs the user's saved boards only.
@@ -459,7 +529,9 @@ export function useBoardDocument(): BoardDocument {
   /** An empty board, through the same guard as New: the tutorial and the welcome's blank start. */
   const startEmpty = (action: string, id: string, then?: () => void) => {
     guardDiscard(action, () => {
+      schematicToFront();
       store.getState().loadBoard(emptyBoard(id));
+      trail('new board');
       setCurrentFile(null);
       markClean();
       then?.();
@@ -473,13 +545,38 @@ export function useBoardDocument(): BoardDocument {
     file: DocFile;
   } | null>(null);
 
+  // SPEC: Circuit holds one board, so "a new board tab" replaces it through New's guard. Left
+  // dirty and untitled: unlike an example it exists nowhere else.
+  useEffect(
+    () =>
+      registerBoardOpener((generated, action) =>
+        guardDiscardRef.current(action, () => {
+          schematicToFront();
+          store.getState().loadBoard(generated);
+          store.getState().requestFit();
+          setCurrentFile(null);
+          useShellStore.getState().setWorkbench('circuit');
+        }),
+      ),
+    [store],
+  );
+
   const acceptOpened = useCallback(
     (doc: OpenedDocument, file: DocFile) => {
+      if (doc.kind === 'breadboard' && !BREADBOARD_ENABLED) {
+        useCircuitStore.setState({
+          error: 'open: Breadboard files open in a later version of Logicuitry',
+        });
+        return;
+      }
       useOnboardingStore.getState().noteDocumentOpened();
       if (doc.kind === 'board') {
         guardDiscardRef.current('Open another board', () =>
           withEmbeddedChipsRef.current(doc.board, 'ask', () => {
+            useShellStore.getState().setWorkbench('circuit');
+            schematicToFront();
             store.getState().loadBoard(doc.board);
+            trail('open board');
             if (getPrefs().fitOnOpen) store.getState().requestFit();
             adoptFile(file, doc.board);
           }),
@@ -495,6 +592,16 @@ export function useBoardDocument(): BoardDocument {
             .catch(() => {});
         }
         void openLesson(doc.lesson);
+        return;
+      }
+      if (doc.kind === 'machine') {
+        openMachineDoc(doc.machine, file);
+        return;
+      }
+      if (doc.kind === 'breadboard') {
+        // A lesson owns the workbench; the breadboard opens behind it and waits.
+        useShellStore.getState().setWorkbench('circuit');
+        openBreadboardDoc(doc.doc, file);
         return;
       }
       setPendingChip({ def: doc.def, file });
@@ -513,20 +620,22 @@ export function useBoardDocument(): BoardDocument {
       if (path) useOnboardingStore.getState().noteDocumentOpened();
     });
     void (async () => {
+      let path: string | null = null;
       try {
         const { invoke } = await import('@tauri-apps/api/core');
-        const path = await invoke<string | null>('launch_file');
+        path = await invoke<string | null>('launch_file');
         launchPath(path);
         if (!path) return;
-        const name = path.split(/[\/]/).pop() ?? path;
+        const name = path.split(/[\\/]/).pop() ?? path;
         const file = { name, path } as unknown as DocFile;
         const doc = await readDocumentFile(file);
         await restoreDone.current;
         acceptOpened(doc, file);
-      } catch {
+      } catch (e) {
         launchPath(null);
-        // No argument, an unreadable file, or a document this app does not
-        // open: the app is already running and usable, which is the point.
+        // The app stays usable either way; only a named file that failed is worth saying.
+        const reason = e instanceof Error ? e.message : String(e);
+        if (path) useCircuitStore.setState({ error: `open: ${reason}` });
       }
     })();
   }, [acceptOpened]);
@@ -547,6 +656,7 @@ export function useBoardDocument(): BoardDocument {
           acceptOpened(doc, file);
         } catch (e) {
           useCircuitStore.setState({ error: `open: ${(e as Error).message}` });
+          logError(`open failed: ${(e as Error).message}`, (e as Error).stack);
         }
       })();
     });
@@ -561,6 +671,8 @@ export function useBoardDocument(): BoardDocument {
         // The chip's own ports carry over as ordinary ports; what it loses is
         // its identity as a part (its boundary-pin list), not any component.
         const blank = starterBoard();
+        useShellStore.getState().setWorkbench('circuit');
+        schematicToFront();
         if (getPrefs().fitOnOpen) queueMicrotask(() => store.getState().requestFit());
         store.getState().loadBoard({
           ...blank,
@@ -587,6 +699,7 @@ export function useBoardDocument(): BoardDocument {
       acceptOpened(picked.doc, picked.file);
     } catch (e) {
       useCircuitStore.setState({ error: `open: ${(e as Error).message}` });
+      logError(`open failed: ${(e as Error).message}`, (e as Error).stack);
     }
   };
 
@@ -599,6 +712,7 @@ export function useBoardDocument(): BoardDocument {
       files = await pickDocumentFiles(boardsDir ?? undefined, [CHIP_EXT, '.json']);
     } catch (e) {
       useCircuitStore.setState({ error: `open: ${(e as Error).message}` });
+      logError(`open failed: ${(e as Error).message}`, (e as Error).stack);
       return;
     }
     if (files.length === 0) return;
@@ -628,6 +742,7 @@ export function useBoardDocument(): BoardDocument {
     } catch (e) {
       // Most often the file moved, or permission lapsed and the read was denied.
       useCircuitStore.setState({ error: `open: ${(e as Error).message}` });
+      logError(`open failed: ${(e as Error).message}`, (e as Error).stack);
     }
   };
 
@@ -642,8 +757,10 @@ export function useBoardDocument(): BoardDocument {
       const file = await saveBoardAs(board, boardFileName(board), boardsDir ?? undefined);
       if (!file) return;
       adoptFile(file, board);
+      trail('save as');
     } catch (e) {
       useCircuitStore.setState({ error: `save: ${(e as Error).message}` });
+      logError(`save failed: ${(e as Error).message}`, (e as Error).stack);
     }
   };
 
@@ -661,10 +778,13 @@ export function useBoardDocument(): BoardDocument {
     try {
       // Permission can lapse between sessions; falling back to Save As beats
       // reporting a save that never happened.
-      if (await writeBoardTo(currentFile, board)) markClean();
-      else await fileSaveAs();
+      if (await writeBoardTo(currentFile, board)) {
+        markClean();
+        trail('save');
+      } else await fileSaveAs();
     } catch (e) {
       useCircuitStore.setState({ error: `save: ${(e as Error).message}` });
+      logError(`save failed: ${(e as Error).message}`, (e as Error).stack);
     }
   };
 
@@ -677,11 +797,19 @@ export function useBoardDocument(): BoardDocument {
     return tab?.kind === 'def' ? tab.defId : null;
   };
   const saveFront = async () => {
+    if (breadboardInFront()) {
+      await saveBreadboard();
+      return;
+    }
     const chip = activeChipId();
     if (chip) await saveChipDef(chip, false);
     else await fileSave();
   };
   const saveFrontAs = async () => {
+    if (breadboardInFront()) {
+      await saveBreadboardAs();
+      return;
+    }
     const chip = activeChipId();
     if (chip) await saveChipDef(chip, true);
     else await fileSaveAs();
@@ -739,7 +867,7 @@ export function useBoardDocument(): BoardDocument {
         void fileOpenRef.current();
       } else if ((e.key === 'e' || e.key === 'E') && !e.shiftKey) {
         e.preventDefault();
-        useExportDialog.getState().show('schematic');
+        showExport();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -750,7 +878,12 @@ export function useBoardDocument(): BoardDocument {
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => {
       // A chip lives only in its file; the board at least has its autosave.
-      if (!lessonDirty(editor()) && !useCircuitStore.getState().hasTabEdits()) return;
+      const unsaved =
+        lessonDirty(editor()) ||
+        useCircuitStore.getState().hasTabEdits() ||
+        breadboard().isDirty() ||
+        dirtyMachineIds().length > 0;
+      if (!unsaved) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -812,47 +945,64 @@ export function useBoardDocument(): BoardDocument {
               ]
             : []),
           { separator: true },
-          ...(chipTabDefId
+          ...(bbFront
             ? [
                 {
                   id: 'save',
-                  label: chipDirty ? 'Save Chip *' : 'Save Chip',
-                  shortcut: SHORTCUTS.save,
-                  disabled: !onBoard || chipReadOnly,
-                  ...(chipReadOnly ? { title: 'Built-in parts are read-only' } : {}),
-                  run: () => void saveChipDef(chipTabDefId, false),
-                },
-                {
-                  id: 'saveAs',
-                  label: 'Save Chip As...',
-                  shortcut: SHORTCUTS.saveAs,
-                  disabled: !onBoard || !pickers || chipReadOnly,
-                  run: () => void saveChipDef(chipTabDefId, true),
-                },
-              ]
-            : [
-                {
-                  id: 'save',
-                  label: dirty ? 'Save *' : 'Save',
+                  label: bbDirty ? 'Save Breadboard *' : 'Save Breadboard',
                   shortcut: SHORTCUTS.save,
                   disabled: !onBoard,
-                  run: () => void fileSave(),
+                  run: () => void saveBreadboard(),
                 },
                 {
                   id: 'saveAs',
-                  label: 'Save As...',
+                  label: 'Save Breadboard As...',
                   shortcut: SHORTCUTS.saveAs,
                   disabled: !onBoard || !pickers,
-                  run: () => void fileSaveAs(),
+                  run: () => void saveBreadboardAs(),
                 },
-              ]),
+              ]
+            : chipTabDefId
+              ? [
+                  {
+                    id: 'save',
+                    label: chipDirty ? 'Save Chip *' : 'Save Chip',
+                    shortcut: SHORTCUTS.save,
+                    disabled: !onBoard || chipReadOnly,
+                    ...(chipReadOnly ? { title: 'Built-in parts are read-only' } : {}),
+                    run: () => void saveChipDef(chipTabDefId, false),
+                  },
+                  {
+                    id: 'saveAs',
+                    label: 'Save Chip As...',
+                    shortcut: SHORTCUTS.saveAs,
+                    disabled: !onBoard || !pickers || chipReadOnly,
+                    run: () => void saveChipDef(chipTabDefId, true),
+                  },
+                ]
+              : [
+                  {
+                    id: 'save',
+                    label: dirty ? 'Save *' : 'Save',
+                    shortcut: SHORTCUTS.save,
+                    disabled: !onBoard,
+                    run: () => void fileSave(),
+                  },
+                  {
+                    id: 'saveAs',
+                    label: 'Save As...',
+                    shortcut: SHORTCUTS.saveAs,
+                    disabled: !onBoard || !pickers,
+                    run: () => void fileSaveAs(),
+                  },
+                ]),
           { separator: true },
           {
             id: 'exportImage',
             label: 'Export image...',
             shortcut: SHORTCUTS.exportImage,
             disabled: !onBoard,
-            run: () => useExportDialog.getState().show('schematic'),
+            run: () => showExport(),
           },
           // A phone has no print dialog worth the name; Save and Copy cover it.
           ...(compact
@@ -862,7 +1012,7 @@ export function useBoardDocument(): BoardDocument {
                   id: 'print',
                   label: 'Print...',
                   disabled: !onBoard,
-                  run: () => useExportDialog.getState().show('schematic', { print: true }),
+                  run: () => showExport({ print: true }),
                 },
               ]),
         ],
@@ -942,6 +1092,8 @@ export function useBoardDocument(): BoardDocument {
     // read that actually change the menu are listed here.
   }, [
     dirty,
+    bbFront,
+    bbDirty,
     chipTabDefId,
     chipDirty,
     chipReadOnly,
@@ -961,8 +1113,24 @@ export function useBoardDocument(): BoardDocument {
 
   const lessonPrompt = useLessonEditorStore((s) => s.pendingClose !== null);
   const dialogs =
-    pendingDiscard || pendingChip || pendingChips || examplesOpen || lessonPrompt ? (
+    pendingDiscard || pendingChip || pendingChips || examplesOpen || lessonPrompt || bbPending ? (
       <>
+        {bbPending && (
+          <UnsavedChangesDialog
+            action={bbPending.action}
+            hasFile={bbFile !== null}
+            detail="This breadboard has unsaved changes."
+            onSave={() => {
+              void (async () => {
+                if (!(await saveBreadboard())) return;
+                // A declined picker or a failed write leaves the prompt up.
+                if (!breadboard().isDirty()) breadboard().resolveDiscard(true);
+              })();
+            }}
+            onDiscard={() => breadboard().resolveDiscard(true)}
+            onCancel={() => breadboard().resolveDiscard(false)}
+          />
+        )}
         <LessonUnsavedDialog />
         {pendingChips && (
           <ChipsDifferDialog

@@ -25,7 +25,7 @@ function board(
 ): Board {
   return {
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 't',
     name: 't',
     components,

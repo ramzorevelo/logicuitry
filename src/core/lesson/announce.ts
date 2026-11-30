@@ -1,18 +1,30 @@
 import type { BoardSequence, LessonAction, LessonStep } from '../model/types';
-import { actionPhase } from './plan';
+
+/** Binary at a known width over one bit, so a bus reads as the switch shows it; else decimal. */
+function inputValueText(value: number, width: number | undefined): string {
+  if (width === undefined || width <= 1) return String(value);
+  return value.toString(2).padStart(width, '0');
+}
 
 function announceAction(
-  step: LessonStep,
   action: LessonAction,
   sequence: BoardSequence | undefined,
   nameOf: (id: string) => string,
+  inputWidths: ReadonlyMap<string, number> | undefined,
 ): string | undefined {
   switch (action.kind) {
     case 'row': {
-      const held = actionPhase(step, action) === 'reveal' ? ' on reveal' : '';
       const note = sequence?.rows[action.index]?.note;
-      return `Applies sequence row ${action.index + 1}${held}${note ? `: ${note}` : ''}`;
+      return `Applies sequence row ${action.index + 1}${note ? `: ${note}` : ''}`;
     }
+    case 'inputs': {
+      const parts = Object.entries(action.set).map(
+        ([id, v]) => `${nameOf(id)} to ${inputValueText(v, inputWidths?.get(id))}`,
+      );
+      return parts.length > 0 ? `Sets ${parts.join(', ')}` : undefined;
+    }
+    case 'gate':
+      return `Steps ${action.n} gate ${action.n === 1 ? 'delay' : 'delays'}`;
     case 'power':
       return action.on ? 'Powers on' : 'Powers off';
     case 'timing':
@@ -24,7 +36,7 @@ function announceAction(
     case 'tab':
       return undefined;
     case 'pulse':
-      return `Clocks ${nameOf(action.clock)} once${actionPhase(step, action) === 'reveal' ? ' on reveal' : ''}`;
+      return `Clocks ${nameOf(action.clock)} once`;
   }
 }
 
@@ -33,10 +45,11 @@ export function announceStep(
   step: LessonStep,
   sequence?: BoardSequence,
   nameOf: (id: string) => string = (id) => id,
+  inputWidths?: ReadonlyMap<string, number>,
 ): string[] {
   const lines: string[] = [];
   for (const action of step.actions) {
-    const line = announceAction(step, action, sequence, nameOf);
+    const line = announceAction(action, sequence, nameOf, inputWidths);
     if (line) lines.push(line);
   }
   return lines;

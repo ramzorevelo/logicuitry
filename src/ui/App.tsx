@@ -56,6 +56,14 @@ import { useOnboardingStore } from './onboarding/onboardingStore';
 import { seenAtLaunch, shouldWelcome, takeWelcomeChance } from './onboarding/firstLaunch';
 import { CircuitWorkbench } from './workbench-circuit/CircuitWorkbench';
 import { DeviceLabWorkbench } from './workbench-devicelab/DeviceLabWorkbench';
+import { StatesWorkbench } from './workbench-states/StatesWorkbench';
+import { useMachineDocument } from './workbench-states/useMachineDocument';
+import {
+  dirtyMachineIds,
+  flushMachineSession,
+  useMachineGuard,
+} from './workbench-states/machineDocument';
+import { useStatesStore } from './workbench-states/statesStore';
 import { modalKeysHeld } from './modalKeys';
 import { isSelectTarget } from './panelKeys';
 import { rememberChipSource } from './document/chipSave';
@@ -67,12 +75,14 @@ const WORKBENCHES: { id: Workbench; label: string }[] = [
   { id: 'numbers', label: 'Numbers & Logic' },
   { id: 'circuit', label: 'Circuit' },
   { id: 'devicelab', label: 'Device Lab' },
+  { id: 'states', label: 'States' },
 ];
 
 const WORKBENCH_VIEWS: Record<Workbench, () => JSX.Element> = {
   numbers: NumbersWorkbench,
   circuit: CircuitWorkbench,
   devicelab: DeviceLabWorkbench,
+  states: StatesWorkbench,
 };
 
 function currentTheme(): ThemeName {
@@ -150,6 +160,21 @@ export function App() {
           useLessonEditorStore
             .getState()
             .requestClose('Quit Logicuitry', () => void getCurrentWindow().close());
+          return;
+        }
+        const dirtyMachines = dirtyMachineIds();
+        if (dirtyMachines.length > 0) {
+          e.preventDefault();
+          useShellStore.getState().setWorkbench('states');
+          useMachineGuard.getState().request('Quit Logicuitry', dirtyMachines, () => {
+            // Discarded or saved: closing them first lets the repeated close request through.
+            for (const id of dirtyMachines) useStatesStore.getState().close(id);
+            void flushMachineSession()
+              .catch(() => {
+                // Best effort, as the autosave is: quitting must not hang on storage.
+              })
+              .finally(() => void getCurrentWindow().close());
+          });
           return;
         }
         try {
@@ -456,11 +481,21 @@ export function App() {
     ],
   );
   useContributeMenus('shell', shellMenus);
+  // Before the board's: on States, File starts with the machine's own items.
+  const machineDocument = useMachineDocument();
+  useContributeMenus('states', machineDocument.menus);
   useContributeMenus('document', document_.menus);
   // The Circuit workbench contributes File/Edit/View/Simulate only while it is
   // mounted; these greyed stand-ins keep the bar the same shape everywhere.
+  // States has its own Edit and its Machine menu in Simulate's place, so greyed circuit copies
+  // of those would only sit beside the live ones.
   const inactive = useMemo(
-    () => (workbench === 'circuit' ? [] : inactiveCircuitMenus()),
+    () =>
+      workbench === 'circuit'
+        ? []
+        : inactiveCircuitMenus().filter(
+            (m) => workbench !== 'states' || (m.id !== 'edit' && m.id !== 'simulate'),
+          ),
     [workbench],
   );
   useContributeMenus('circuit-inactive', inactive);
@@ -535,6 +570,7 @@ export function App() {
         </div>
 
         {document_.dialogs}
+        {machineDocument.dialogs}
         {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
         {helpOpen ? <HelpDialog onClose={() => setHelpOpen(false)} /> : null}
         {aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : null}

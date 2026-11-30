@@ -115,6 +115,26 @@ describe('compile / flatten', () => {
     expect(() => compile(b, lib())).toThrow(/pins main\/g1\.y and main\/g2\.y drive the same wire/);
   });
 
+  it('settles both refusals to X when asked to resolve conflicts', () => {
+    const shorted = board({
+      components: [
+        comp('g1', 'not'),
+        comp('g2', 'not'),
+        comp('pu', 'pullup'),
+        comp('pd', 'pulldown'),
+      ],
+      wires: [
+        wire('w1', ['g1', 'y'], ['g2', 'y']),
+        wire('w2', ['pu', 'p'], ['pd', 'p']),
+        wire('w3', ['pu', 'p'], ['g1', 'a']),
+      ],
+    });
+    const c = compile(shorted, lib(), { resolveConflicts: true });
+    const g1 = c.primitives[c.pathToPrimitive.get('main/g1')!]!;
+    expect(c.drivers[g1.outputs[0]!]).toHaveLength(2);
+    expect(c.nets[g1.inputs[0]!]!.pull).toBe('x');
+  });
+
   it('treats top-level input/output pins as pure labels: aliased nets, no primitives', () => {
     const b = board({
       components: [

@@ -68,6 +68,31 @@ describe('editor keys', () => {
     expect(ed().draft!.steps[1]!.prose).toBe(lesson.steps[0]!.prose);
   });
 
+  it('Alt+Down on an answer moves its question with it, past the next pair', () => {
+    ed().select(3);
+    press('ArrowDown', { altKey: true });
+    expect(ed().sel).toBe(5);
+    expect(
+      ed()
+        .draft!.steps.slice(4, 6)
+        .map((s) => s.prose),
+    ).toEqual(lesson.steps.slice(2, 4).map((s) => s.prose));
+    press('z', { ctrlKey: true });
+    expect(ed().draft).toEqual(lesson);
+  });
+
+  it('Ctrl+D on a question copies the pair; Delete on an answer removes the pair', () => {
+    ed().select(2);
+    press('d', { ctrlKey: true });
+    expect(ed().draft!.steps).toHaveLength(lesson.steps.length + 2);
+    expect(ed().sel).toBe(4);
+    press('z', { ctrlKey: true });
+    ed().select(3);
+    press('Delete', { tag: 'LI', inside: ['.lesson-steps'] });
+    expect(ed().draft!.steps).toHaveLength(lesson.steps.length - 2);
+    expect(ed().past).toHaveLength(1);
+  });
+
   it('Ctrl+D duplicates; Ctrl+Z and Ctrl+Y undo and redo the lesson', () => {
     press('d', { ctrlKey: true });
     expect(ed().draft!.steps).toHaveLength(lesson.steps.length + 1);
@@ -121,7 +146,7 @@ describe('editor keys', () => {
   });
 
   it('Enter finishes a pick and Esc cancels it', () => {
-    ed().select(4);
+    ed().select(6);
     ed().beginPick(0);
     ed().togglePick(['y']);
     press('Enter');
@@ -131,7 +156,7 @@ describe('editor keys', () => {
     ed().togglePick(['a']);
     press('Escape');
     expect(ed().pick).toBeNull();
-    expect(ed().draft!.steps[4]!.actions[0]).toMatchObject({ components: ['mux', 'y'] });
+    expect(ed().draft!.steps[6]!.actions[0]).toMatchObject({ components: ['mux', 'y'] });
   });
 
   it('Esc from Play goes back to the editor at the step play reached', () => {
@@ -160,7 +185,7 @@ describe('editor keys', () => {
 
   it('Esc cancels a pick before it restores a maximised area', () => {
     useWorkspaceStore.setState({ maxArea: 'a2', narrow: false });
-    ed().select(4);
+    ed().select(6);
     ed().beginPick(0);
     press('Escape');
     expect(ed().pick).toBeNull();

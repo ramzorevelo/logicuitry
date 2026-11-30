@@ -7,23 +7,47 @@ export interface ExportPicture {
   draw: (ctx: CanvasRenderingContext2D) => void;
 }
 
-export type ExportView = 'schematic' | 'waveforms' | 'kmap' | 'table';
+export type ExportView =
+  | 'schematic'
+  | 'breadboard'
+  | 'waveforms'
+  | 'kmap'
+  | 'table'
+  | 'diagram'
+  | 'stateTable';
 
-export const EXPORT_VIEWS: readonly ExportView[] = ['schematic', 'waveforms', 'kmap', 'table'];
+export const EXPORT_VIEWS: readonly ExportView[] = [
+  'schematic',
+  'breadboard',
+  'waveforms',
+  'kmap',
+  'table',
+];
+
+/** What the dialog offers while the States workbench opened it. */
+export const MACHINE_VIEWS: readonly ExportView[] = ['diagram', 'stateTable'];
+
+export const isMachineView = (view: ExportView): boolean => MACHINE_VIEWS.includes(view);
 
 export const VIEW_LABEL: Record<ExportView, string> = {
   schematic: 'Schematic',
+  breadboard: 'Breadboard',
   waveforms: 'Waveforms',
   kmap: 'K-map',
   table: 'Truth table',
+  diagram: 'Diagram',
+  stateTable: 'State table',
 };
 
 /** File-name suffix per view. */
 export const VIEW_SLUG: Record<ExportView, string> = {
   schematic: 'schematic',
+  breadboard: 'breadboard',
   waveforms: 'waveforms',
   kmap: 'kmap',
   table: 'truth-table',
+  diagram: 'diagram',
+  stateTable: 'state-table',
 };
 
 /** Browsers refuse or blank a canvas past these (Safari is the tightest). */

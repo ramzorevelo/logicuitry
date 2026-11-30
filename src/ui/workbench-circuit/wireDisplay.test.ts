@@ -55,6 +55,43 @@ describe('wireDisplayInfo', () => {
     expect(info.get('w4')).toEqual({ width: 1, readPin: undefined });
   });
 
+  it('reads a pin a compile resolves, past a net label or pull end', () => {
+    const labelled: Circuit = {
+      components: [
+        { id: 'sw', kind: 'toggle', pos: { x: 0, y: 0 } },
+        { id: 'n1', kind: 'netlabel', label: 'N', pos: { x: 40, y: 0 } },
+        { id: 'n2', kind: 'netlabel', label: 'N', pos: { x: 200, y: 0 } },
+        { id: 'led', kind: 'led', pos: { x: 300, y: 0 } },
+        { id: 'pd', kind: 'pulldown', pos: { x: 200, y: 80 } },
+      ],
+      junctions: [],
+      wires: [
+        {
+          id: 'in',
+          a: { kind: 'pin', component: 'sw', pin: 'y' },
+          b: { kind: 'pin', component: 'n1', pin: 'a' },
+          points: [],
+        },
+        {
+          id: 'out',
+          a: { kind: 'pin', component: 'n2', pin: 'a' },
+          b: { kind: 'pin', component: 'led', pin: 'a' },
+          points: [],
+        },
+        {
+          id: 'pull',
+          a: { kind: 'pin', component: 'pd', pin: 'p' },
+          b: { kind: 'pin', component: 'n2', pin: 'a' },
+          points: [],
+        },
+      ],
+    };
+    const info = wireDisplayInfo(labelled, lib);
+    expect(info.get('out')!.readPin).toMatchObject({ component: 'led', pin: 'a' });
+    expect(info.get('in')!.readPin).toMatchObject({ component: 'sw', pin: 'y' });
+    expect(info.get('pull')!.readPin).toMatchObject({ component: 'led', pin: 'a' });
+  });
+
   it('is reused for the same arrays and rebuilt when they change', () => {
     const b = board();
     const first = wireDisplayInfo(b, lib);

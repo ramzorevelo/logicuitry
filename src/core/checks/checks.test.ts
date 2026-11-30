@@ -13,6 +13,7 @@ import {
   parseCheckKey,
   pruneHiddenChecks,
   staticFindings,
+  wireDrawingRows,
 } from './checks';
 
 const lib: ChipLibrary = builtinChipLibrary();
@@ -424,5 +425,22 @@ describe('checks: compile and live rows', () => {
 
   it('names the looping nets in the oscillation row', () => {
     expect(oscillationRow(['Q', 'QN']).detail).toBe('Q, QN');
+  });
+});
+
+describe('wireDrawingRows', () => {
+  it('makes one row per kind, listing every wire, and none for an empty list', () => {
+    const [under, zero] = wireDrawingRows(['w1', 'w2'], ['w3']);
+    expect(under).toMatchObject({
+      kind: 'underPart',
+      severity: 'warning',
+      title: '2 wires run under a part',
+      wires: ['w1', 'w2'],
+      keys: [],
+    });
+    expect(zero).toMatchObject({ kind: 'zeroLength', severity: 'info', title: 'Zero-length wire' });
+    expect(zero!.wires).toEqual(['w3']);
+    expect(wireDrawingRows([], [])).toEqual([]);
+    expect(wireDrawingRows(['w1'], [])[0]!.title).toBe('Wire runs under a part');
   });
 });

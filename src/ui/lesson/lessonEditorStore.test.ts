@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Lesson, LessonAction } from '../../core/model/types';
 import { addRow, deleteRow } from '../../core/model/sequence';
+import { defaultAction, lessonBoardViewOf, lessonWarnings, replaceAction } from '../../core/lesson';
 import { EXAMPLES } from '../../examples';
 import { BUILTIN_LESSONS } from '../../examples/lessons';
 import { useCircuitStore } from '../workbench-circuit/circuitStore';
@@ -18,6 +19,7 @@ function loadAlu() {
   cs().loadBoard(structuredClone(alu.board));
 }
 
+const kinds = () => ed().draft!.steps.map((s) => s.kind);
 const inputs = () => ['a', 'b', 'f1', 'f0'].map((id) => cs().pinRawValue(id, 'y')?.v);
 const rowIndexes = (l: Lesson | null) =>
   (l?.steps ?? [])
@@ -51,23 +53,21 @@ describe('opening the editor', () => {
     expect(cs().canUndo()).toBe(false);
   });
 
-  it('a predict step that holds a row back shows before and after the reveal', () => {
+  it('a question shows the board before its answer; the answer step shows after', () => {
     ed().select(2);
     expect(inputs()).toEqual([3, 2, 0, 0]);
-    ed().setAfterReveal(true);
-    expect(inputs()).toEqual([7, 1, 0, 0]);
     ed().select(3);
-    expect(ed().afterReveal).toBe(false);
+    expect(inputs()).toEqual([7, 1, 0, 0]);
   });
 
   it('selecting back past a tab step gives the dock back as the editor found it', () => {
     ed().close();
     cs().setWaveformOpen(false);
     ed().open(structuredClone(flags), 'alu-flags.lcirl');
-    ed().select(5);
+    ed().select(7);
     expect(cs().dockTab).toBe('sequence');
     expect(cs().waveformOpen).toBe(true);
-    ed().select(4);
+    ed().select(6);
     expect(cs().waveformOpen).toBe(false);
   });
 
@@ -76,7 +76,7 @@ describe('opening the editor', () => {
     cs().setWaveformOpen(true);
     cs().setDockTab('sequence');
     cs().editSequence('add row', (s) => addRow(s, { set: [1, 1, 0, 0] }, 3));
-    ed().setAfterReveal(true);
+    ed().updateSelected((s) => ({ ...s, headline: 'Replays the same step' }));
     expect(cs().waveformOpen).toBe(true);
     expect(cs().dockTab).toBe('sequence');
   });
@@ -85,10 +85,10 @@ describe('opening the editor', () => {
     ed().close();
     cs().setWaveformOpen(false);
     useLessonStore.getState().open(flags);
-    useLessonStore.getState().jump(5);
+    useLessonStore.getState().jump(7);
     expect(cs().waveformOpen).toBe(true);
     useLessonStore.getState().close();
-    ed().open(structuredClone(flags), 'alu-flags.lcirl', { step: 5, keepDock: true });
+    ed().open(structuredClone(flags), 'alu-flags.lcirl', { step: 7, keepDock: true });
     ed().select(0);
     expect(cs().waveformOpen).toBe(false);
   });
@@ -101,12 +101,24 @@ describe('opening the editor', () => {
 });
 
 describe('step edits and the lesson undo stack', () => {
-  it('adds after the selection and selects the new step', () => {
+  it('adds after the selection and selects the new step; a predict brings its answer', () => {
     ed().select(1);
     ed().addStep('predict');
     expect(ed().sel).toBe(2);
     expect(ed().draft!.steps[2]).toMatchObject({ kind: 'predict', prose: '' });
-    expect(ed().draft!.steps).toHaveLength(flags.steps.length + 1);
+    expect(ed().draft!.steps[3]).toMatchObject({ kind: 'answer', prose: '' });
+    expect(ed().draft!.steps).toHaveLength(flags.steps.length + 2);
+    expect(ed().past).toHaveLength(1);
+  });
+
+  it('adding on a question or its answer goes after the answer', () => {
+    for (const at of [2, 3]) {
+      ed().select(at);
+      ed().addStep('narrate');
+      expect(ed().sel).toBe(4);
+      expect(kinds().slice(2, 5)).toEqual(['predict', 'answer', 'narrate']);
+      ed().undo();
+    }
   });
 
   it('undo and redo walk lesson edits and never touch board history', () => {
@@ -138,19 +150,141 @@ describe('step edits and the lesson undo stack', () => {
     expect(ed().draft!.title).toBe(flags.title);
   });
 
-  it('turning predict into narrate moves held-back rows to the step open, and says so', () => {
+  it('predict to narrate keeps the answer as a narrate step; back again adds an empty answer', () => {
     ed().select(2);
-    expect(ed().setKind('narrate')).toMatch(/held-back rows and pulses now apply/);
-    const row = ed().draft!.steps[2]!.actions.find((a) => a.kind === 'row');
-    expect(row).toMatchObject({ when: 'open' });
-    expect(ed().setKind('predict')).toBeNull();
+    ed().setKind('narrate');
+    expect(kinds().slice(2, 4)).toEqual(['narrate', 'narrate']);
+    expect(ed().draft!.steps[3]!.actions.some((a) => a.kind === 'row')).toBe(true);
+    ed().setKind('predict');
+    expect(kinds().slice(2, 5)).toEqual(['predict', 'answer', 'narrate']);
+    expect(ed().draft!.steps[3]).toMatchObject({ prose: '', actions: [] });
+    expect(ed().past).toHaveLength(2);
+    ed().undo();
+    ed().undo();
+    expect(ed().draft).toEqual(flags);
+  });
+
+  it('an answer step keeps its kind', () => {
+    ed().select(3);
+    ed().setKind('narrate');
+    expect(ed().past).toHaveLength(0);
+    expect(kinds()[3]).toBe('answer');
+  });
+});
+
+describe('a question and its answer act as one', () => {
+  it('delete on either step removes both, one undo step brings both back', () => {
+    for (const at of [2, 3]) {
+      ed().select(at);
+      expect(ed().deleteStep(at)).toBe(true);
+      expect(ed().draft!.steps).toHaveLength(flags.steps.length - 2);
+      expect(kinds()[2]).toBe('predict');
+      expect(ed().sel).toBe(2);
+      ed().undo();
+      expect(ed().draft).toEqual(flags);
+    }
+  });
+
+  it('a lesson of one pair keeps it', () => {
+    ed().open({ ...structuredClone(flags), steps: flags.steps.slice(2, 4) }, 'pair.lcirl');
+    expect(ed().deleteStep(1)).toBe(false);
+  });
+
+  it('duplicate copies the pair after it and selects the same step in the copy', () => {
+    ed().select(3);
+    ed().duplicateStep(3);
+    expect(kinds().slice(2, 7)).toEqual(['predict', 'answer', 'predict', 'answer', 'predict']);
+    expect(ed().sel).toBe(5);
+    expect(ed().past).toHaveLength(1);
+  });
+
+  it('moving a unit up or down passes a whole neighbouring unit', () => {
+    ed().select(3);
+    ed().moveUnit(3, 1);
+    expect(ed().draft!.steps[4]!.prose).toBe(flags.steps[2]!.prose);
+    expect(ed().draft!.steps[5]!.prose).toBe(flags.steps[3]!.prose);
+    expect(ed().sel).toBe(5);
+    ed().moveUnit(5, -1);
+    expect(ed().draft).toEqual(flags);
+    ed().select(1);
+    ed().moveUnit(1, 1);
+    expect(kinds().slice(1, 4)).toEqual(['predict', 'answer', 'narrate']);
+    expect(ed().sel).toBe(3);
+    expect(ed().past).toHaveLength(3);
+  });
+
+  it('a move that would land inside a pair snaps past it', () => {
+    ed().moveStep(0, 2);
+    expect(ed().draft!.steps[3]!.prose).toBe(flags.steps[0]!.prose);
+    expect(kinds().slice(1, 3)).toEqual(['predict', 'answer']);
+    expect(ed().sel).toBe(3);
+  });
+
+  it('the first unit cannot move up, the last cannot move down', () => {
+    ed().moveUnit(0, -1);
+    ed().moveUnit(7, 1);
+    expect(ed().past).toHaveLength(0);
+  });
+});
+
+describe('Set inputs and Gate steps', () => {
+  it('adding and editing Set inputs drives the board and undoes one edit at a time', () => {
+    ed().select(1);
+    ed().updateSelected((s) => ({
+      ...s,
+      actions: [...s.actions, defaultAction('inputs', [], -1)],
+    }));
+    expect(ed().draft!.steps[1]!.actions[2]).toEqual({ kind: 'inputs', set: {} });
+    ed().updateSelected((s) => replaceAction(s, 2, { kind: 'inputs', set: { a: 5 } }));
+    expect(inputs()).toEqual([5, 2, 0, 0]);
+    ed().updateSelected((s) => replaceAction(s, 2, { kind: 'inputs', set: { a: 5, b: 6 } }));
+    expect(inputs()).toEqual([5, 6, 0, 0]);
+    ed().undo();
+    expect(inputs()).toEqual([5, 2, 0, 0]);
+    expect(ed().past).toHaveLength(2);
+  });
+
+  it('Set inputs naming a missing part or no part is flagged', () => {
+    ed().select(1);
+    ed().updateSelected((s) => ({
+      ...s,
+      actions: [...s.actions, { kind: 'inputs', set: {} }, { kind: 'inputs', set: { gone: 1 } }],
+    }));
+    const found = lessonWarnings(ed().draft!, lessonBoardViewOf(cs().board)).map((w) => w.kind);
+    expect(found).toEqual(expect.arrayContaining(['inputs-empty', 'input-missing']));
+  });
+
+  it('Gate steps start at 1 and edit as one undo step', () => {
+    ed().select(1);
+    ed().updateSelected((s) => ({ ...s, actions: [...s.actions, defaultAction('gate', [], -1)] }));
+    expect(ed().draft!.steps[1]!.actions[2]).toEqual({ kind: 'gate', n: 1 });
+    ed().updateSelected((s) => replaceAction(s, 2, { kind: 'gate', n: 3 }));
+    ed().undo();
+    expect(ed().draft!.steps[1]!.actions[2]).toEqual({ kind: 'gate', n: 1 });
+  });
+
+  it('a question that plays its own outcome moves it to the answer in one undo step', () => {
+    ed().select(2);
+    ed().updateSelected((s) => ({ ...s, actions: [...s.actions, { kind: 'gate', n: 2 }] }));
+    const flagged = () =>
+      lessonWarnings(ed().draft!, lessonBoardViewOf(cs().board)).some(
+        (w) => w.kind === 'predict-shows-outcome' && w.step === 2,
+      );
+    expect(flagged()).toBe(true);
+    const before = ed().past.length;
+    ed().moveOutcomeToAnswer(2);
+    expect(flagged()).toBe(false);
+    expect(ed().draft!.steps[3]!.actions[0]).toEqual({ kind: 'gate', n: 2 });
+    expect(ed().past).toHaveLength(before + 1);
+    ed().undo();
+    expect(flagged()).toBe(true);
   });
 });
 
 describe('pick on board', () => {
-  beforeEach(() => ed().select(4));
+  beforeEach(() => ed().select(6));
   const picked = () => {
-    const a = ed().draft!.steps[4]!.actions[0]!;
+    const a = ed().draft!.steps[6]!.actions[0]!;
     return a.kind === 'highlight' ? a.components : [];
   };
 
@@ -181,12 +315,12 @@ describe('pick on board', () => {
 
   it('undo mid-pick drops the unfinished picks rather than keeping them for redo', () => {
     ed().addStep('narrate');
-    ed().select(4);
+    ed().select(6);
     ed().beginPick(0);
     ed().togglePick(['y']);
     ed().undo();
     ed().redo();
-    expect(ed().draft!.steps[4]!.actions[0]).toMatchObject({ components: ['mux'] });
+    expect(ed().draft!.steps[6]!.actions[0]).toMatchObject({ components: ['mux'] });
   });
 
   it('a pick that ends where it began is no edit', () => {
@@ -247,7 +381,7 @@ describe('Play from this step', () => {
   it('says how many steps are flagged', () => {
     ed().updateSelected((s) => ({
       ...s,
-      actions: [...s.actions, { kind: 'row', index: 40, when: 'open' }],
+      actions: [...s.actions, { kind: 'row', index: 40 }],
     }));
     ed().play();
     expect(cs().error).toMatch(/^lesson: Playing with 1 flagged step \(1\)/);

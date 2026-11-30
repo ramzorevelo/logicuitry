@@ -3,6 +3,10 @@ import { checksView, revealViewport } from './checksView';
 import { board, chipComp, comp, wire } from '../../core/model/testFixtures';
 import { builtinChipLibrary } from '../../core/parts/packages';
 import type { Board } from '../../core/model/types';
+import { makeTestTheme } from '../../render/theme.fixture';
+import { componentGeometry } from './routeCache';
+import '../../core/sim/primitives/registry';
+import '../../render/glyphs/gates';
 
 const lib = builtinChipLibrary();
 const view = (b: Board) => checksView({ circuit: b, top: b, lib });
@@ -51,6 +55,42 @@ describe('checksView', () => {
     expect(m.pins.some((p) => p.component === 'u1' && p.pin === '2A')).toBe(false);
     const hidden = view({ ...b, hiddenChecks: ['power:u1.VCC', 'power:u1.GND'] }).markers;
     expect(hidden.badges.size).toBe(0);
+  });
+
+  it('lists wires under a part and zero-length wires from the drawn routes, given the theme', () => {
+    const theme = makeTestTheme();
+    const g1 = comp('g1', 'and');
+    const body = componentGeometry([g1], lib, theme).get('g1')!.bounds;
+    const mid = { x: body.x + body.w / 2, y: body.y + body.h / 2 };
+    const b = board({
+      components: [g1],
+      junctions: [
+        { id: 'j1', pos: { x: 400, y: 400 } },
+        { id: 'j2', pos: { x: 400, y: 400 } },
+      ],
+      wires: [
+        {
+          id: 'under',
+          a: { kind: 'free', pos: mid },
+          b: { kind: 'free', pos: { x: mid.x + 400, y: mid.y } },
+          points: [],
+        },
+        {
+          id: 'dot',
+          a: { kind: 'junction', junction: 'j1' },
+          b: { kind: 'junction', junction: 'j2' },
+          points: [],
+        },
+      ],
+    });
+    const v = checksView({ circuit: b, top: b, lib, theme });
+    const row = (kind: string) => v.shown.find((r) => r.kind === kind);
+    expect(row('underPart')).toMatchObject({ title: 'Wire runs under a part', wires: ['under'] });
+    expect(row('zeroLength')).toMatchObject({ title: 'Zero-length wire', wires: ['dot'] });
+    expect(checksView({ circuit: b, top: b, lib, theme }).shown).toBe(v.shown);
+    expect(view(b).shown.some((r) => r.kind === 'underPart' || r.kind === 'zeroLength')).toBe(
+      false,
+    );
   });
 });
 

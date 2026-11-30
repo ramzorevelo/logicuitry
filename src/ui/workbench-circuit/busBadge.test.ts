@@ -4,12 +4,13 @@ import {
   busLabelHitPoints,
   pinKeysOfWires,
   shouldShowPinBusBadge,
+  busMarkedWires,
   type BusBadgeContext,
 } from './busBadge';
 import { pointAlongPolyline } from './wireGeom';
 import type { Vec2 } from '../../render/scene';
 import { occupancyKey } from './pinTargets';
-import type { Wire } from '../../core/model/types';
+import type { Wire, WireEnd } from '../../core/model/types';
 
 const ctx = (over: Partial<BusBadgeContext> = {}): BusBadgeContext => ({
   wired: new Set<string>(),
@@ -125,5 +126,56 @@ describe('busLabelGeometry / busLabelHitPoints', () => {
     const { badgePos } = busLabelGeometry(pointAlongPolyline(bent, 0.75), G);
     expect(badgePos.y).toBeCloseTo(50, 6);
     expect(Math.abs(badgePos.x - 100)).toBeCloseTo(G, 6);
+  });
+});
+
+describe('busMarkedWires', () => {
+  const G = 8;
+  const pin = (component: string): WireEnd => ({ kind: 'pin', component, pin: 'a' });
+  const junction: WireEnd = { kind: 'junction', junction: 'j1' };
+  const wire = (id: string, a: WireEnd, b: WireEnd): Wire => ({ id, a, b, points: [] });
+  const run = (len: number): Vec2[] => [
+    { x: 0, y: 0 },
+    { x: len, y: 0 },
+  ];
+  const marked = (wires: Wire[], lens: Record<string, number>) =>
+    [
+      ...busMarkedWires(
+        wires,
+        (id) => run(lens[id]!),
+        () => true,
+        G,
+      ),
+    ].sort();
+
+  it('drops the mark on a short stub whose junction carries a long bus', () => {
+    const wires = [wire('trunk', pin('u1'), junction), wire('stub', junction, pin('u2'))];
+    expect(marked(wires, { trunk: 10 * G, stub: G })).toEqual(['trunk']);
+  });
+
+  it('keeps every mark on a fan-out made only of short stubs, so the width is still stated', () => {
+    const wires = [
+      wire('trunk', pin('u1'), junction),
+      wire('s1', junction, pin('u2')),
+      wire('s2', junction, pin('u3')),
+    ];
+    expect(marked(wires, { trunk: 2 * G, s1: G, s2: G })).toEqual(['s1', 's2', 'trunk']);
+  });
+
+  it('keeps it on a short wire between two pins', () => {
+    expect(marked([wire('w', pin('u1'), pin('u2'))], { w: G })).toEqual(['w']);
+  });
+
+  it('draws none on a zero-length join or a one-bit wire', () => {
+    const wires = [wire('w', pin('u1'), pin('u2'))];
+    expect(marked(wires, { w: 0 })).toEqual([]);
+    expect([
+      ...busMarkedWires(
+        wires,
+        () => run(10 * G),
+        () => false,
+        G,
+      ),
+    ]).toEqual([]);
   });
 });

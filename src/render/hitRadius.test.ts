@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_HIT_RADIUS, TOUCH_HIT_RADIUS, WIRE_BODY_HIT_RADIUS, hitRadius } from './hitTest';
+import {
+  LOOSE_HIT_RADIUS,
+  MIN_HIT_RADIUS,
+  TOUCH_HIT_RADIUS,
+  WIRE_BODY_HIT_RADIUS,
+  hitRadius,
+  loosePinRadius,
+} from './hitTest';
 
 describe('hitRadius', () => {
   it('is the plain constant in world units at 100% zoom', () => {
@@ -30,6 +37,16 @@ describe('hitRadius', () => {
     expect(hitRadius(MIN_HIT_RADIUS, { zoom: 1, presentation: true, touch: true })).toBeCloseTo(
       TOUCH_HIT_RADIUS * 1.4,
     );
+  });
+
+  it('a finger never gets a smaller pin target than the mouse', () => {
+    expect(loosePinRadius(true)).toBeGreaterThanOrEqual(loosePinRadius(false));
+    expect(loosePinRadius(false)).toBe(LOOSE_HIT_RADIUS);
+  });
+
+  it('every wire handle reaches the touch floor on a finger', () => {
+    for (const base of [MIN_HIT_RADIUS, WIRE_BODY_HIT_RADIUS])
+      expect(hitRadius(base, { zoom: 1, touch: true })).toBe(TOUCH_HIT_RADIUS);
   });
 
   it('a degenerate zoom cannot produce an infinite radius', () => {

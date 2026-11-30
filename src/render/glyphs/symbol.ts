@@ -488,6 +488,82 @@ export function captionAwareBounds(bounds: Rect, label: string | undefined, them
   };
 }
 
+/** Device glyphs whose name draws beside the body (left of a source, right of a
+ *  lamp); every other kind draws it above or below. */
+const SIDE_NAME_KINDS = new Set(['toggle', 'button', 'led', 'ledmatrix', 'clock', 'sevenseg']);
+
+/** Kinds that draw their name a step above pin-label size. */
+const LARGE_NAME_KINDS = new Set(['chip', 'pattern']);
+
+/** Kinds whose label is the body's own text or a tag, never drawn outside. */
+const INSIDE_NAME_KINDS = new Set([
+  'netlabel',
+  'inport',
+  'outport',
+  'probe',
+  'busdisplay',
+  'vcc',
+  'gnd',
+  'pullup',
+  'pulldown',
+]);
+
+/** Body bounds grown by the room the instance name draws in, for the group
+ *  frame. Per kind and rotation: a top or bottom name pads only that edge; a
+ *  beside-the-body name pads both sides, since which side depends on the kind
+ *  and mirroring. `nameOffset` (pre-rotation, axis unknown here) widens every
+ *  pad. */
+export function nameFrameBounds(
+  component: Component,
+  geometry: { bounds: Rect; pins: ReadonlyMap<string, Vec2> },
+  theme: Theme,
+): Rect {
+  const { bounds, pins } = geometry;
+  const label = component.label;
+  if (!label || INSIDE_NAME_KINDS.has(component.kind)) return bounds;
+  const g = theme.gridSchematic;
+  const fontPx = LARGE_NAME_KINDS.has(component.kind) ? theme.glyphText * 1.15 : theme.glyphText;
+  const block = measureMonoBlock(label, fontPx);
+  const o = component.nameOffset;
+  const nudge = o ? Math.max(Math.abs(o.x), Math.abs(o.y)) : 0;
+  const textW = block.w + g;
+  const textH = block.lines * fontPx * 1.25 + g;
+  const sideways = component.rot === 90 || component.rot === 270;
+  let pad = { left: nudge, right: nudge, top: nudge, bottom: nudge };
+  const overhang = Math.max(0, (block.w - bounds.w) / 2) + nudge;
+  if (SIDE_NAME_KINDS.has(component.kind)) {
+    // A quarter turn lays the beside-the-body name above or below it.
+    if (sideways)
+      pad = { left: overhang, right: overhang, top: textH + nudge, bottom: textH + nudge };
+    else pad = { ...pad, left: textW + nudge, right: textW + nudge };
+  } else if (sideways) {
+    pad = { ...pad, left: textW + nudge, right: textW + nudge };
+  } else {
+    const all = [...pins.values()];
+    const topPins = all.some((p) => p.y <= bounds.y + 1);
+    const bottomPins = all.some((p) => p.y >= bounds.y + bounds.h - 1);
+    const leftPins = all.some((p) => p.x <= bounds.x + 1);
+    const rightPins = all.some((p) => p.x >= bounds.x + bounds.w - 1);
+    // Pins on every side: namePlacement puts the name above and left of the body.
+    const boxedIn = topPins && bottomPins && leftPins && rightPins;
+    // The name sits on the local top unless a pin is there; a half turn swaps.
+    const upright = component.rot !== 180;
+    const onTop = boxedIn || (upright ? !topPins : bottomPins);
+    pad = {
+      ...pad,
+      left: boxedIn ? textW + nudge : overhang,
+      right: overhang,
+      ...(onTop ? { top: textH + nudge } : { bottom: textH + nudge }),
+    };
+  }
+  return {
+    x: bounds.x - pad.left,
+    y: bounds.y - pad.top,
+    w: bounds.w + pad.left + pad.right,
+    h: bounds.h + pad.top + pad.bottom,
+  };
+}
+
 /** Slack a cached glyph tile needs around its bounds so a caption drawn
  *  outside them is rasterised rather than cut off. Paint that falls past the
  *  tile is lost, not merely uncached, so this is sized from the caption

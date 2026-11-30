@@ -15,9 +15,11 @@ import { MenuProvider } from './ui/menu/MenuProvider';
 import { applyTheme } from './render/theme';
 import { getPrefs } from './ui/prefs';
 import { installErrorLog } from './ui/report/errorLog';
+import { installTrailSources } from './ui/report/trailSources';
 import { initBackStack } from './ui/backStack';
 
 installErrorLog();
+installTrailSources();
 initBackStack();
 
 // Before first paint, so a non-default theme never flashes the light palette.

@@ -3,7 +3,7 @@
 // per-hop delay label above each component on the critical path. Pure.
 
 import type { Circuit, Component } from '../../core/model/types';
-import type { CompiledCircuit } from '../../core/model/compile';
+import { componentPaths, type CompiledCircuit } from '../../core/model/compile';
 import type { PathTiming, TimingHop, TimingReport } from '../../core/timing/sta';
 import { formatTimePs } from '../../render/waveform';
 import { pinNet } from './circuitStore';
@@ -69,13 +69,14 @@ function pathNets(
 
 function wiresOnNets(board: Circuit, compiled: CompiledCircuit, nets: Set<number>): Set<string> {
   const byId = new Map(board.components.map((c) => [c.id, c]));
+  const paths = componentPaths(board, 'main/');
   const ids = new Set<string>();
   for (const w of board.wires)
     for (const end of [w.a, w.b]) {
       if (end.kind !== 'pin') continue;
       const comp = byId.get(end.component);
       if (!comp) continue;
-      const net = pinNet(compiled, comp, end.pin);
+      const net = pinNet(compiled, comp, end.pin, 'main/', paths.get(comp.id));
       if (net !== undefined && nets.has(net)) {
         ids.add(w.id);
         break;

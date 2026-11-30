@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateDocument } from './validate';
+import { repairLesson, validateDocument } from './validate';
+import type { Lesson, LessonStep } from '../core/model/types';
 
 const chip = {
   format: 'lcir.chip',
@@ -15,7 +16,7 @@ const chip = {
 
 const board = {
   format: 'lcir.board',
-  formatVersion: 16,
+  formatVersion: 17,
   id: 'b1',
   name: 'demo',
   components: [],
@@ -29,7 +30,7 @@ const board = {
 
 const lesson = {
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l1',
   title: 'Noise margins',
   workbench: 'devicelab',
@@ -140,14 +141,22 @@ describe('lesson v2 validation', () => {
     actions: [
       { kind: 'power', on: true },
       { kind: 'timing', mode: 'datasheet' },
-      { kind: 'row', index: 1, set: [7, 1, 0, 0], when: 'reveal' },
+      { kind: 'row', index: 1, set: [7, 1, 0, 0] },
+      { kind: 'pulse', clock: 'clk' },
+      { kind: 'inputs', set: { a: 7, cin: 1 } },
+      { kind: 'gate', n: 3 },
       { kind: 'highlight', components: ['n', 'vf'] },
       { kind: 'tab', tab: 'sequence' },
     ],
     choices: [{ text: 'N' }, { text: 'N and V', right: true }],
-    answer: 'N and V.',
   };
-  const full = { ...lesson, workbench: 'circuit', board: 'four-operation-alu', steps: [predict] };
+  const answer = { kind: 'answer', prose: 'N and V.', actions: [] };
+  const full = {
+    ...lesson,
+    workbench: 'circuit',
+    board: 'four-operation-alu',
+    steps: [predict, answer],
+  };
 
   it('accepts every action kind, choices, an answer and a widget step', () => {
     expect(validateDocument(full)).toEqual({ valid: true });
@@ -179,7 +188,7 @@ describe('lesson v2 validation', () => {
 
   it('rejects a negative or fractional row index', () => {
     for (const index of [-1, 1.5]) {
-      const step = { ...predict, actions: [{ kind: 'row', index, when: 'open' }] };
+      const step = { ...predict, actions: [{ kind: 'row', index }] };
       expect(validateDocument({ ...full, steps: [step] }).valid).toBe(false);
     }
   });
@@ -206,7 +215,6 @@ describe('lesson v3 validation', () => {
     prose: '7 + 1?',
     actions: [],
     choices: [{ text: 'N and V', right: true }],
-    answer: 'N and V.',
     notes: 'Count hands.',
     headline: '7 + 1 = -8',
     narr: { at: 'callout', part: 'flags' },
@@ -239,5 +247,76 @@ describe('lesson v3 validation', () => {
       { ...step, annots: [{ kind: 'arrow', id: 'x', from: { x: 0 }, to: { x: 1, y: 1 } }] },
     ];
     for (const s of bad) expect(validateDocument({ ...full, steps: [s] }).valid).toBe(false);
+  });
+});
+
+describe('repairLesson', () => {
+  const pt = { x: 0, y: 0 };
+  const text = (id: string, until?: number) => ({
+    kind: 'text' as const,
+    id,
+    at: pt,
+    text: id,
+    ...(until === undefined ? {} : { until }),
+  });
+  const of = (steps: LessonStep[]): Lesson => ({ ...(lesson as Lesson), steps });
+
+  it('returns a paired lesson as it was', () => {
+    const paired = of([
+      { kind: 'predict', prose: 'Q', actions: [] },
+      { kind: 'answer', prose: 'A', actions: [] },
+    ]);
+    expect(repairLesson(paired)).toEqual({ lesson: paired, repaired: false });
+    expect(repairLesson(paired).lesson).toBe(paired);
+  });
+
+  it('turns an answer with no predict before it into a narrate step', () => {
+    const r = repairLesson(of([{ kind: 'answer', prose: 'A', actions: [] }]));
+    expect(r.repaired).toBe(true);
+    expect(r.lesson.steps).toEqual([{ kind: 'narrate', prose: 'A', actions: [] }]);
+  });
+
+  it('inserts a missing answer and shifts every until past it', () => {
+    const r = repairLesson(
+      of([
+        { kind: 'narrate', prose: '0', actions: [], annots: [text('a', 1), text('b', 2)] },
+        { kind: 'predict', prose: '1', actions: [], annots: [text('c')] },
+        { kind: 'narrate', prose: '2', actions: [], annots: [text('d'), text('e', 3)] },
+        { kind: 'predict', prose: '3', actions: [] },
+      ]),
+    );
+    expect(r.repaired).toBe(true);
+    expect(r.lesson.steps.map((s) => s.kind)).toEqual([
+      'narrate',
+      'predict',
+      'answer',
+      'narrate',
+      'predict',
+      'answer',
+    ]);
+    expect(r.lesson.steps.map((s) => s.annots)).toEqual([
+      [text('a', 2), text('b', 3)],
+      [text('c', 2)],
+      undefined,
+      [text('d'), text('e', 5)],
+      undefined,
+      undefined,
+    ]);
+    expect(validateDocument(r.lesson)).toEqual({ valid: true });
+  });
+});
+
+describe('group fsm link', () => {
+  const link = {
+    machineId: 'traffic-light',
+    machineName: 'Traffic light',
+    hash: '0123456789abcdef',
+    options: { build: 'gates', logic: 'sop', clock: 'source' },
+  };
+
+  it('is allowed on a board group and refused on a chip group, since packaging drops it', () => {
+    const group = { id: 'g1', name: 'Traffic light', fsm: link };
+    expect(validateDocument({ ...board, groups: [group] })).toEqual({ valid: true });
+    expect(validateDocument({ ...chip, groups: [group] }).valid).toBe(false);
   });
 });

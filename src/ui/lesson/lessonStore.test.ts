@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lesson, LessonStep } from '../../core/model/types';
-import { rowMissingText } from '../../core/lesson';
+import { autoplaySeconds, rowMissingText } from '../../core/lesson';
 import { EXAMPLES } from '../../examples';
 import { BUILTIN_LESSONS } from '../../examples/lessons';
 import { useCircuitStore } from '../workbench-circuit/circuitStore';
 import { usePrefsStore } from '../prefs';
-import { useLessonStore } from './lessonStore';
+import {
+  gateSkippedText,
+  INPUTS_WHILE_OFF_TEXT,
+  inputsSkippedText,
+  useLessonStore,
+} from './lessonStore';
 
 const cs = () => useCircuitStore.getState();
 const ls = () => useLessonStore.getState();
@@ -19,7 +24,7 @@ function loadAlu() {
 
 const lessonOf = (...steps: LessonStep[]): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'test',
   title: 'Test',
   workbench: 'circuit',
@@ -63,30 +68,54 @@ describe('playing the ALU flags lesson', () => {
     expect([...cs().lessonHighlight]).toEqual(['a', 'b', 'f1', 'f0']);
   });
 
-  it('reveal applies the held row, once', () => {
+  it('Next from a question goes to its answer step, which plays the outcome', () => {
     ls().open(flagsLesson);
     ls().next();
     ls().next();
+    expect(flagsLesson.steps[2]!.kind).toBe('predict');
     expect(snapshot().inputs).toEqual([3, 2, 0, 0]);
-    ls().reveal();
+    ls().next();
+    expect(ls().step).toBe(3);
+    expect(flagsLesson.steps[3]!.kind).toBe('answer');
     expect(snapshot().inputs).toEqual([7, 1, 0, 0]);
     expect(snapshot().flags).toEqual([1, 0, 0, 1]);
-    cs().toggleInput('a', 0);
-    cs().settle();
-    ls().reveal();
-    expect(snapshot().inputs[0]).toBe(6);
   });
 
-  it('PageDown reveals a hidden answer first, then moves on', () => {
+  it('Back from the answer shows the question with the board as before the answer', () => {
+    ls().open(flagsLesson);
+    ls().next();
+    ls().next();
+    const question = structuredClone(snapshot());
+    ls().next();
+    ls().back();
+    expect(ls().step).toBe(2);
+    expect(snapshot()).toEqual(question);
+  });
+
+  it('a jump straight to an answer step matches walking there', () => {
+    ls().open(flagsLesson);
+    for (let i = 0; i < 3; i++) ls().next();
+    const walked = snapshot();
+    ls().jump(0);
+    ls().jump(3);
+    expect(snapshot()).toEqual(walked);
+  });
+
+  it('PageDown is plain Next, a question included', () => {
     ls().open(flagsLesson);
     ls().pageDown();
     ls().pageDown();
     expect(ls().step).toBe(2);
     ls().pageDown();
-    expect(ls().step).toBe(2);
-    expect(ls().revealed.has(2)).toBe(true);
-    ls().pageDown();
     expect(ls().step).toBe(3);
+  });
+
+  it('a pick is kept by the question, and the answer step cannot change it', () => {
+    ls().open(flagsLesson, 2);
+    ls().pick(1);
+    ls().next();
+    ls().pick(0);
+    expect([...ls().picked]).toEqual([[2, 1]]);
   });
 
   it('Next, Back, Next looks the same as a fresh play to that step', () => {
@@ -96,7 +125,7 @@ describe('playing the ALU flags lesson', () => {
     ls().pageDown();
     ls().pageDown();
     const fresh = snapshot();
-    expect(ls().step).toBe(3);
+    expect(ls().step).toBe(4);
 
     ls().close();
     loadAlu();
@@ -108,10 +137,9 @@ describe('playing the ALU flags lesson', () => {
     cs().toggleInput('f0');
     ls().pageDown();
     ls().pageUp();
-    expect(ls().step).toBe(2);
-    expect(ls().revealed.has(2)).toBe(true);
-    ls().pageDown();
     expect(ls().step).toBe(3);
+    ls().pageDown();
+    expect(ls().step).toBe(4);
     expect(snapshot()).toEqual(fresh);
   });
 
@@ -122,7 +150,7 @@ describe('playing the ALU flags lesson', () => {
     cs().settle();
     ls().next();
     expect(snapshot().inputs).toEqual([3, 2, 0, 1]);
-    ls().reveal();
+    ls().next();
     expect(snapshot().inputs).toEqual([7, 1, 0, 0]);
   });
 
@@ -152,7 +180,7 @@ describe('playing the ALU flags lesson', () => {
     ls().open(flagsLesson);
     ls().next();
     ls().next();
-    ls().reveal();
+    ls().next();
     const shown = snapshot();
     expect(cs().canUndo()).toBe(false);
     cs().undo();
@@ -232,7 +260,7 @@ describe('lesson timing and skipped rows', () => {
     {
       kind: 'narrate',
       prose: 'missing',
-      actions: [{ kind: 'row', index: 99, when: 'open' }],
+      actions: [{ kind: 'row', index: 99 }],
     },
     { kind: 'narrate', prose: 'end', actions: [] },
   );
@@ -287,6 +315,81 @@ describe('lesson timing and skipped rows', () => {
   });
 });
 
+describe('Set inputs and Gate steps', () => {
+  const gated = lessonOf(
+    { kind: 'narrate', prose: 'on', actions: [{ kind: 'power', on: true }] },
+    {
+      kind: 'narrate',
+      prose: 'one gate delay',
+      actions: [
+        { kind: 'inputs', set: { a: 7, b: 1 } },
+        { kind: 'gate', n: 1 },
+      ],
+    },
+    { kind: 'narrate', prose: 'settled', actions: [] },
+  );
+
+  it('a Gate step leaves the sim unsettled on its step, and the next step starts settled', () => {
+    ls().open(gated);
+    ls().next();
+    expect(cs().canSettle()).toBe(true);
+    expect(cs().gateStatus()).not.toBeNull();
+    expect(ls().notes).toEqual([]);
+    const midway = structuredClone(snapshot());
+    ls().next();
+    expect(cs().canSettle()).toBe(false);
+    expect(snapshot().inputs).toEqual([7, 1, 0, 0]);
+    expect(snapshot().flags).toEqual([1, 0, 0, 1]);
+    ls().back();
+    expect(cs().canSettle()).toBe(true);
+    expect(snapshot()).toEqual(midway);
+  });
+
+  it('a jump past a Gate step settles it first', () => {
+    ls().open(gated);
+    ls().jump(2);
+    expect(cs().canSettle()).toBe(false);
+    expect(snapshot().flags).toEqual([1, 0, 0, 1]);
+  });
+
+  it('Set inputs and Gate steps on an unpowered board are noted and skipped', () => {
+    const off = lessonOf(
+      { kind: 'narrate', prose: 'off', actions: [{ kind: 'power', on: false }] },
+      gated.steps[1]!,
+    );
+    ls().open(off);
+    ls().next();
+    expect(ls().notes).toEqual([INPUTS_WHILE_OFF_TEXT, gateSkippedText('off')]);
+  });
+
+  it('a part that is not an input is noted by name, and a settled board skips Gate steps', () => {
+    const odd = lessonOf(
+      { kind: 'narrate', prose: 'on', actions: [{ kind: 'power', on: true }] },
+      {
+        kind: 'narrate',
+        prose: 'odd',
+        actions: [
+          { kind: 'inputs', set: { nope: 1 } },
+          { kind: 'gate', n: 3 },
+        ],
+      },
+    );
+    ls().open(odd);
+    ls().next();
+    expect(ls().notes[0]).toBe(inputsSkippedText(['nope']));
+  });
+
+  it('Gate steps on a settled board say so', () => {
+    const idle = lessonOf(
+      { kind: 'narrate', prose: 'on', actions: [{ kind: 'power', on: true }] },
+      { kind: 'narrate', prose: 'idle', actions: [{ kind: 'gate', n: 2 }] },
+    );
+    ls().open(idle);
+    ls().next();
+    expect(ls().notes).toEqual([gateSkippedText('settled')]);
+  });
+});
+
 describe('autoplay', () => {
   const steps = lessonOf(
     { kind: 'narrate', prose: 'One.', actions: [], seconds: 3 },
@@ -295,9 +398,9 @@ describe('autoplay', () => {
       prose: 'Two?',
       actions: [],
       choices: [{ text: 'a', right: true }, { text: 'b' }],
-      answer: 'A.',
       seconds: 5,
     },
+    { kind: 'answer', prose: 'A.', actions: [], seconds: 4 },
     { kind: 'narrate', prose: 'Three.', actions: [], seconds: 2 },
   );
 
@@ -317,7 +420,7 @@ describe('autoplay', () => {
     expect(ls().step).toBe(0);
   });
 
-  it('plays through: question, its own reveal, the answer, then on to the end', () => {
+  it('plays through each step on its own time, the answer step included', () => {
     ls().open(steps);
     ls().startAutoplay();
     vi.advanceTimersByTime(2_999);
@@ -325,25 +428,36 @@ describe('autoplay', () => {
     vi.advanceTimersByTime(1);
     expect(ls().step).toBe(1);
     vi.advanceTimersByTime(5_000);
-    expect(ls().revealed.has(1)).toBe(true);
-    expect(ls().step).toBe(1);
-    vi.advanceTimersByTime(5_000);
     expect(ls().step).toBe(2);
+    vi.advanceTimersByTime(3_999);
+    expect(ls().step).toBe(2);
+    vi.advanceTimersByTime(1);
+    expect(ls().step).toBe(3);
     vi.advanceTimersByTime(2_000);
     expect(ls().autoplay).toBe(false);
-    expect(ls().step).toBe(2);
+    expect(ls().step).toBe(3);
   });
 
-  it('Wait on questions holds until a person reveals, then counts the answer', () => {
+  it('an answer step with no time of its own reads its question', () => {
+    const answer = { ...steps.steps[2]! };
+    delete answer.seconds;
+    const lesson = { ...steps, steps: [steps.steps[1]!, answer, steps.steps[3]!] };
+    ls().open(lesson, 1);
+    ls().startAutoplay();
+    expect(ls().autoplayTotalMs).toBe(autoplaySeconds(answer, 0, steps.steps[1]) * 1000);
+  });
+
+  it('Wait on questions holds on a question until a person moves on', () => {
     ls().setAutoplayWait(true);
     ls().open(steps, 1);
     ls().startAutoplay();
     expect(ls().autoplayDeadline).toBeNull();
     vi.advanceTimersByTime(60_000);
-    expect(ls().revealed.has(1)).toBe(false);
-    ls().reveal();
-    vi.advanceTimersByTime(5_000);
-    expect(ls().step).toBe(2);
+    expect(ls().step).toBe(1);
+    ls().next();
+    expect(ls().autoplay).toBe(true);
+    vi.advanceTimersByTime(4_000);
+    expect(ls().step).toBe(3);
   });
 
   it('a pace overrides every step', () => {
@@ -362,13 +476,13 @@ describe('autoplay', () => {
     vi.advanceTimersByTime(2_000);
     ls().next();
     vi.advanceTimersByTime(4_999);
-    expect(ls().revealed.has(1)).toBe(false);
+    expect(ls().step).toBe(1);
     vi.advanceTimersByTime(1);
-    expect(ls().revealed.has(1)).toBe(true);
+    expect(ls().step).toBe(2);
     ls().back();
     expect(ls().autoplay).toBe(false);
     ls().startAutoplay();
-    ls().jump(2);
+    ls().jump(3);
     expect(ls().autoplay).toBe(false);
     ls().startAutoplay();
     ls().close();

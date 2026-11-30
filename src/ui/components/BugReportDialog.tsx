@@ -3,7 +3,8 @@
 
 import { useMemo, useState } from 'react';
 import { buildPrefillLink, buildReport, reportToFormData, reportToText } from '../report/collect';
-import { lastError, type LoggedError } from '../report/errorLog';
+import { recentErrors, type LoggedError } from '../report/errorLog';
+import { recentTrail } from '../report/trail';
 import {
   FORM_FIELDS,
   FORM_URL,
@@ -30,13 +31,14 @@ interface Props {
 
 type Status = 'idle' | 'sent' | 'copied' | 'failed' | 'opened' | 'openFailed' | 'linkCopied';
 
-/** The three workbenches, plus the two answers a workbench list cannot give:
+/** The four workbenches, plus the two answers a workbench list cannot give:
  *  the chrome is not a workbench, and "I do not know" is a real answer that
  *  must not be forced into a wrong one. */
 const WHERE_OPTIONS = [
   { id: 'numbers', label: 'Numbers & Logic' },
   { id: 'circuit', label: 'Circuit' },
   { id: 'devicelab', label: 'Device Lab' },
+  { id: 'states', label: 'States' },
   { id: 'chrome', label: 'Menus, dialogs or the app itself' },
   { id: 'unsure', label: 'Not sure' },
 ] as const;
@@ -67,7 +69,12 @@ export function BugReportDialog({ onClose, initialDescription, crash }: Props) {
         build: __BUILD_COMMIT__,
         userAgent: navigator.userAgent,
         screen: `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}x`,
-        lastError: crash ?? lastError(),
+        // The ErrorBoundary logs its crash too; one handed in that the ring missed still goes.
+        errors:
+          crash && !recentErrors().some((e) => e.message === crash.message)
+            ? [...recentErrors(), crash]
+            : recentErrors(),
+        trail: recentTrail(),
         boardJson: includeBoard
           ? serializeDocument(boardAsSaved(board, chipLib, getPrefs().embedChips))
           : undefined,
@@ -245,6 +252,14 @@ export function BugReportDialog({ onClose, initialDescription, crash }: Props) {
           <p className="label-conflict-hint">
             Your circuit is too big to travel in a link, so it is not in that form. Use Send report
             for the circuit instead.
+          </p>
+        )}
+        {(status === 'opened' || status === 'linkCopied') && !screenshot.trailIncluded && (
+          <p className="label-conflict-hint">
+            {screenshot.errorsCut
+              ? 'The recent actions and part of the error details did not fit in the link.'
+              : 'The list of recent actions did not fit in the link, so it is not in that form.'}{' '}
+            Send report or Copy report carries everything.
           </p>
         )}
         {status === 'failed' && <p className="circuit-error">That did not go through.</p>}

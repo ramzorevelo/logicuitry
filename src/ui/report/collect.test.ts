@@ -5,6 +5,7 @@ import {
   MAX_PREFILL_URL_CHARS,
   buildPrefillLink,
   buildReport,
+  formAnswers,
   reportToFormData,
   reportToText,
   truncateBoard,
@@ -29,13 +30,37 @@ describe('buildReport', () => {
     const p = buildReport({ ...base });
     expect(p.description).toBe('it crashed');
     expect(p.board).toBe('(not included)');
-    expect(p.lastError).toBe('(none)');
+    expect(p.errors).toBe('(none)');
+    expect(p.trail).toBe('(none)');
   });
 
-  it('carries the last error with its stack when there is one', () => {
-    const p = buildReport({ ...base, lastError: { at: 0, message: 'boom', stack: 'at x' } });
-    expect(p.lastError).toContain('boom');
-    expect(p.lastError).toContain('at x');
+  it('lists every logged error, oldest first, each with its stack', () => {
+    const p = buildReport({
+      ...base,
+      errors: [
+        { at: 0, message: 'first', stack: 'at a\nat b' },
+        { at: 1000, message: 'second' },
+      ],
+    });
+    expect(p.errors.indexOf('first')).toBeLessThan(p.errors.indexOf('second'));
+    expect(p.errors).toContain('  at a\n  at b');
+  });
+
+  it('lists the trail oldest first, with each detail', () => {
+    const p = buildReport({
+      ...base,
+      trail: [
+        { at: 0, event: 'workbench', detail: 'circuit' },
+        { at: 61_000, event: 'power', detail: 'on' },
+        { at: 62_000, event: 'undo' },
+      ],
+    });
+    expect(p.trail.split('\n')).toEqual([
+      '00:00:00 workbench circuit',
+      '00:01:01 power on',
+      '00:01:02 undo',
+    ]);
+    expect(reportToText(p)).toContain(`Trail:\n${p.trail}`);
   });
 });
 
@@ -76,6 +101,18 @@ describe('reportToText / reportToFormData', () => {
     expect(body.get('entry.4')).toBe('Chrome/1');
     expect([...body.keys()].sort()).toEqual(Object.values(fields).sort());
   });
+
+  it('folds the errors and the trail into the one-line Last error answer', () => {
+    const p = buildReport({
+      ...base,
+      errors: [{ at: 0, message: 'boom', stack: 'at x\nat y' }],
+      trail: [{ at: 0, event: 'power', detail: 'on' }],
+    });
+    const answer = formAnswers(p).lastError;
+    expect(answer).not.toContain('\n');
+    expect(answer).toContain('boom | at x | at y');
+    expect(answer).toContain('|| trail: 00:00:00 power on');
+  });
 });
 
 describe('buildPrefillLink', () => {
@@ -108,6 +145,43 @@ describe('buildPrefillLink', () => {
     expect(boardIncluded).toBe(false);
     expect(new URL(url).searchParams.get('entry.8')).toBe(BOARD_TOO_LARGE);
     expect(url.length).toBeLessThanOrEqual(MAX_PREFILL_URL_CHARS);
+  });
+
+  const longTrail = Array.from({ length: 40 }, (_, i) => ({
+    at: i * 1000,
+    event: 'layer open',
+    detail: `depth ${i} ${'x'.repeat(250)}`,
+  }));
+
+  it('drops the trail before the board when the link is too long, and says so', () => {
+    const p = buildReport({ ...base, boardJson: '{"a":1}', trail: longTrail });
+    expect(formAnswers(p).lastError.length).toBeGreaterThan(MAX_PREFILL_URL_CHARS);
+    const link = buildPrefillLink(view, p, fields);
+    expect(link).toMatchObject({ trailIncluded: false, boardIncluded: true });
+    expect(new URL(link.url).searchParams.get('entry.8')).toBe('{"a":1}');
+    expect(new URL(link.url).searchParams.get('entry.7')).not.toContain('trail:');
+  });
+
+  it('keeps the trail when it fits', () => {
+    const p = buildReport({ ...base, trail: longTrail.slice(0, 3) });
+    expect(buildPrefillLink(view, p, fields).trailIncluded).toBe(true);
+  });
+
+  it('cuts the errors down rather than send a link too long to open', () => {
+    const errors = Array.from({ length: 10 }, (_, i) => ({
+      at: i,
+      message: `e${i}`,
+      stack: 'at frame\n'.repeat(200),
+    }));
+    const link = buildPrefillLink(
+      view,
+      buildReport({ ...base, boardJson: '{"a":1}', errors }),
+      fields,
+    );
+    expect(link.url.length).toBeLessThanOrEqual(MAX_PREFILL_URL_CHARS);
+    // The errors give way before a board that fits.
+    expect(link).toMatchObject({ errorsCut: true, boardIncluded: true });
+    expect(new URL(link.url).searchParams.get('entry.8')).toBe('{"a":1}');
   });
 
   it('keeps a board that was already truncated for the POST out of the link too', () => {

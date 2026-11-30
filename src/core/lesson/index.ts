@@ -5,3 +5,4 @@ export * from './edit';
 export * from './annotations';
 export * from './touch';
 export * from './autoplay';
+export * from './pairs';

@@ -31,7 +31,7 @@
       "kind": "chip",
       "pos": {
         "x": 704,
-        "y": 96
+        "y": 64
       },
       "group": "gin",
       "defId": "74LS245",
@@ -42,7 +42,7 @@
       "kind": "toggle",
       "pos": {
         "x": 584,
-        "y": 120
+        "y": 88
       },
       "group": "gin",
       "label": "IN",
@@ -55,8 +55,8 @@
       "id": "sie",
       "kind": "toggle",
       "pos": {
-        "x": 64,
-        "y": 96
+        "x": 336,
+        "y": 104
       },
       "group": "gin",
       "label": "/IE",
@@ -68,8 +68,8 @@
       "id": "ln3",
       "kind": "netlabel",
       "pos": {
-        "x": 112,
-        "y": 104
+        "x": 384,
+        "y": 112
       },
       "group": "gin",
       "label": "/IE"
@@ -79,7 +79,7 @@
       "kind": "netlabel",
       "pos": {
         "x": 816,
-        "y": 120
+        "y": 88
       },
       "group": "gin",
       "label": "/IE"
@@ -136,8 +136,8 @@
       "id": "sbi",
       "kind": "toggle",
       "pos": {
-        "x": 64,
-        "y": 328
+        "x": 152,
+        "y": 368
       },
       "group": "grb",
       "label": "/BI",
@@ -149,8 +149,8 @@
       "id": "sbo",
       "kind": "toggle",
       "pos": {
-        "x": 64,
-        "y": 384
+        "x": 152,
+        "y": 416
       },
       "group": "grb",
       "label": "/BO",
@@ -162,8 +162,8 @@
       "id": "ln11",
       "kind": "netlabel",
       "pos": {
-        "x": 112,
-        "y": 336
+        "x": 200,
+        "y": 376
       },
       "group": "grb",
       "label": "/BI"
@@ -212,8 +212,8 @@
       "id": "ln16",
       "kind": "netlabel",
       "pos": {
-        "x": 112,
-        "y": 392
+        "x": 200,
+        "y": 424
       },
       "group": "grb",
       "label": "/BO"
@@ -232,7 +232,7 @@
       "id": "ah",
       "kind": "chip",
       "pos": {
-        "x": 1064,
+        "x": 1128,
         "y": 72
       },
       "group": "gra",
@@ -244,7 +244,7 @@
       "id": "ao",
       "kind": "chip",
       "pos": {
-        "x": 1064,
+        "x": 1128,
         "y": 280
       },
       "group": "gra",
@@ -256,7 +256,7 @@
       "id": "al",
       "kind": "chip",
       "pos": {
-        "x": 1064,
+        "x": 1128,
         "y": 504
       },
       "group": "gra",
@@ -268,7 +268,7 @@
       "id": "leda",
       "kind": "led",
       "pos": {
-        "x": 1400,
+        "x": 1464,
         "y": 352
       },
       "group": "gra",
@@ -282,8 +282,8 @@
       "id": "sai",
       "kind": "toggle",
       "pos": {
-        "x": 1624,
-        "y": 80
+        "x": 1656,
+        "y": 120
       },
       "group": "gra",
       "label": "/AI",
@@ -295,8 +295,8 @@
       "id": "sao",
       "kind": "toggle",
       "pos": {
-        "x": 1624,
-        "y": 136
+        "x": 1656,
+        "y": 168
       },
       "group": "gra",
       "label": "/AO",
@@ -308,8 +308,8 @@
       "id": "ln49",
       "kind": "netlabel",
       "pos": {
-        "x": 1672,
-        "y": 88
+        "x": 1704,
+        "y": 128
       },
       "group": "gra",
       "label": "/AI"
@@ -318,7 +318,7 @@
       "id": "ln50",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 192
       },
       "group": "gra",
@@ -329,7 +329,7 @@
       "id": "ln51",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 176
       },
       "group": "gra",
@@ -340,7 +340,7 @@
       "id": "ln52",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 624
       },
       "group": "gra",
@@ -351,7 +351,7 @@
       "id": "ln53",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 608
       },
       "group": "gra",
@@ -362,8 +362,8 @@
       "id": "ln54",
       "kind": "netlabel",
       "pos": {
-        "x": 1672,
-        "y": 144
+        "x": 1704,
+        "y": 176
       },
       "group": "gra",
       "label": "/AO"
@@ -372,7 +372,7 @@
       "id": "ln55",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 304
       },
       "group": "gra",
@@ -383,8 +383,8 @@
       "id": "eo",
       "kind": "chip",
       "pos": {
-        "x": 1064,
-        "y": 712
+        "x": 1128,
+        "y": 720
       },
       "group": "galu",
       "defId": "74LS245",
@@ -395,8 +395,8 @@
       "id": "xh",
       "kind": "chip",
       "pos": {
-        "x": 1584,
-        "y": 712
+        "x": 1440,
+        "y": 720
       },
       "group": "galu",
       "defId": "74LS86",
@@ -406,8 +406,8 @@
       "id": "xl",
       "kind": "chip",
       "pos": {
-        "x": 1584,
-        "y": 880
+        "x": 1440,
+        "y": 888
       },
       "group": "galu",
       "defId": "74LS86",
@@ -417,8 +417,8 @@
       "id": "sh",
       "kind": "chip",
       "pos": {
-        "x": 1824,
-        "y": 712
+        "x": 1680,
+        "y": 720
       },
       "group": "galu",
       "defId": "74LS283",
@@ -428,8 +428,8 @@
       "id": "sl",
       "kind": "chip",
       "pos": {
-        "x": 1824,
-        "y": 904
+        "x": 1680,
+        "y": 912
       },
       "group": "galu",
       "defId": "74LS283",
@@ -439,8 +439,8 @@
       "id": "nor",
       "kind": "chip",
       "pos": {
-        "x": 1584,
-        "y": 1112
+        "x": 1440,
+        "y": 1120
       },
       "group": "galu",
       "defId": "74LS02",
@@ -450,8 +450,8 @@
       "id": "and",
       "kind": "chip",
       "pos": {
-        "x": 1824,
-        "y": 1112
+        "x": 1680,
+        "y": 1120
       },
       "group": "galu",
       "defId": "74LS08",
@@ -461,8 +461,8 @@
       "id": "fl",
       "kind": "chip",
       "pos": {
-        "x": 2064,
-        "y": 1112
+        "x": 1920,
+        "y": 1120
       },
       "group": "galu",
       "defId": "74LS173",
@@ -472,8 +472,8 @@
       "id": "ledcf",
       "kind": "led",
       "pos": {
-        "x": 2280,
-        "y": 1136
+        "x": 2152,
+        "y": 912
       },
       "group": "galu",
       "label": "CF",
@@ -483,8 +483,8 @@
       "id": "ledzf",
       "kind": "led",
       "pos": {
-        "x": 2280,
-        "y": 1200
+        "x": 2152,
+        "y": 968
       },
       "group": "galu",
       "label": "ZF",
@@ -494,8 +494,8 @@
       "id": "ssu",
       "kind": "toggle",
       "pos": {
-        "x": 2000,
-        "y": 872
+        "x": 2152,
+        "y": 768
       },
       "group": "galu",
       "label": "SU",
@@ -507,8 +507,8 @@
       "id": "seo",
       "kind": "toggle",
       "pos": {
-        "x": 2136,
-        "y": 872
+        "x": 2160,
+        "y": 816
       },
       "group": "galu",
       "label": "/EO",
@@ -520,8 +520,8 @@
       "id": "sfi",
       "kind": "toggle",
       "pos": {
-        "x": 2280,
-        "y": 872
+        "x": 2160,
+        "y": 864
       },
       "group": "galu",
       "label": "/FI",
@@ -533,8 +533,8 @@
       "id": "ln69",
       "kind": "netlabel",
       "pos": {
-        "x": 2048,
-        "y": 880
+        "x": 2200,
+        "y": 776
       },
       "group": "galu",
       "label": "SU"
@@ -543,8 +543,8 @@
       "id": "ln70",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 736
+        "x": 1392,
+        "y": 744
       },
       "group": "galu",
       "label": "SU",
@@ -554,8 +554,8 @@
       "id": "ln71",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 784
+        "x": 1392,
+        "y": 792
       },
       "group": "galu",
       "label": "SU",
@@ -565,8 +565,8 @@
       "id": "ln72",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 784
+        "x": 1552,
+        "y": 792
       },
       "group": "galu",
       "label": "SU"
@@ -575,8 +575,8 @@
       "id": "ln73",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 736
+        "x": 1552,
+        "y": 744
       },
       "group": "galu",
       "label": "SU"
@@ -585,8 +585,8 @@
       "id": "ln74",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 904
+        "x": 1392,
+        "y": 912
       },
       "group": "galu",
       "label": "SU",
@@ -596,8 +596,8 @@
       "id": "ln75",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 952
+        "x": 1392,
+        "y": 960
       },
       "group": "galu",
       "label": "SU",
@@ -607,8 +607,8 @@
       "id": "ln76",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 952
+        "x": 1552,
+        "y": 960
       },
       "group": "galu",
       "label": "SU"
@@ -617,8 +617,8 @@
       "id": "ln77",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 904
+        "x": 1552,
+        "y": 912
       },
       "group": "galu",
       "label": "SU"
@@ -627,8 +627,8 @@
       "id": "ln78",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1008
+        "x": 1632,
+        "y": 1016
       },
       "group": "galu",
       "label": "SU",
@@ -638,8 +638,8 @@
       "id": "ln79",
       "kind": "netlabel",
       "pos": {
-        "x": 2184,
-        "y": 880
+        "x": 2208,
+        "y": 824
       },
       "group": "galu",
       "label": "/EO"
@@ -648,8 +648,8 @@
       "id": "ln80",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
-        "y": 736
+        "x": 1072,
+        "y": 744
       },
       "group": "galu",
       "label": "/EO",
@@ -659,8 +659,8 @@
       "id": "ln81",
       "kind": "netlabel",
       "pos": {
-        "x": 2328,
-        "y": 880
+        "x": 2208,
+        "y": 872
       },
       "group": "galu",
       "label": "/FI"
@@ -669,8 +669,8 @@
       "id": "ln82",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1232
+        "x": 2032,
+        "y": 1240
       },
       "group": "galu",
       "label": "/FI"
@@ -679,8 +679,8 @@
       "id": "ln83",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 920
+        "x": 1392,
+        "y": 928
       },
       "group": "galu",
       "label": "X0",
@@ -690,8 +690,8 @@
       "id": "ln84",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 992
+        "x": 1632,
+        "y": 1000
       },
       "group": "galu",
       "label": "X0",
@@ -701,8 +701,8 @@
       "id": "ln85",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 960
+        "x": 1632,
+        "y": 968
       },
       "group": "galu",
       "label": "S0",
@@ -712,8 +712,8 @@
       "id": "ln86",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 848
+        "x": 1240,
+        "y": 856
       },
       "group": "galu",
       "label": "S0"
@@ -722,8 +722,8 @@
       "id": "ln87",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1152
+        "x": 1552,
+        "y": 1160
       },
       "group": "galu",
       "label": "S0"
@@ -732,8 +732,8 @@
       "id": "ln88",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 968
+        "x": 1392,
+        "y": 976
       },
       "group": "galu",
       "label": "X1",
@@ -743,8 +743,8 @@
       "id": "ln89",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 928
+        "x": 1632,
+        "y": 936
       },
       "group": "galu",
       "label": "X1",
@@ -754,8 +754,8 @@
       "id": "ln90",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 912
+        "x": 1632,
+        "y": 920
       },
       "group": "galu",
       "label": "S1",
@@ -765,8 +765,8 @@
       "id": "ln91",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 832
+        "x": 1240,
+        "y": 840
       },
       "group": "galu",
       "label": "S1"
@@ -775,8 +775,8 @@
       "id": "ln92",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1168
+        "x": 1552,
+        "y": 1176
       },
       "group": "galu",
       "label": "S1"
@@ -785,8 +785,8 @@
       "id": "ln93",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 984
+        "x": 1552,
+        "y": 992
       },
       "group": "galu",
       "label": "X2"
@@ -795,8 +795,8 @@
       "id": "ln94",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 928
+        "x": 1792,
+        "y": 936
       },
       "group": "galu",
       "label": "X2"
@@ -805,8 +805,8 @@
       "id": "ln95",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 960
+        "x": 1792,
+        "y": 968
       },
       "group": "galu",
       "label": "S2"
@@ -815,8 +815,8 @@
       "id": "ln96",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 816
+        "x": 1240,
+        "y": 824
       },
       "group": "galu",
       "label": "S2"
@@ -825,8 +825,8 @@
       "id": "ln97",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1200
+        "x": 1552,
+        "y": 1208
       },
       "group": "galu",
       "label": "S2"
@@ -835,8 +835,8 @@
       "id": "ln98",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 936
+        "x": 1552,
+        "y": 944
       },
       "group": "galu",
       "label": "X3"
@@ -845,8 +845,8 @@
       "id": "ln99",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 992
+        "x": 1792,
+        "y": 1000
       },
       "group": "galu",
       "label": "X3"
@@ -855,8 +855,8 @@
       "id": "ln100",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 1008
+        "x": 1792,
+        "y": 1016
       },
       "group": "galu",
       "label": "S3"
@@ -865,8 +865,8 @@
       "id": "ln101",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 800
+        "x": 1240,
+        "y": 808
       },
       "group": "galu",
       "label": "S3"
@@ -875,8 +875,8 @@
       "id": "ln102",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1216
+        "x": 1552,
+        "y": 1224
       },
       "group": "galu",
       "label": "S3"
@@ -885,8 +885,8 @@
       "id": "ln103",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 752
+        "x": 1392,
+        "y": 760
       },
       "group": "galu",
       "label": "X4",
@@ -896,8 +896,8 @@
       "id": "ln104",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 800
+        "x": 1632,
+        "y": 808
       },
       "group": "galu",
       "label": "X4",
@@ -907,8 +907,8 @@
       "id": "ln105",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 768
+        "x": 1632,
+        "y": 776
       },
       "group": "galu",
       "label": "S4",
@@ -918,8 +918,8 @@
       "id": "ln106",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 784
+        "x": 1240,
+        "y": 792
       },
       "group": "galu",
       "label": "S4"
@@ -928,8 +928,8 @@
       "id": "ln107",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1200
+        "x": 1392,
+        "y": 1208
       },
       "group": "galu",
       "label": "S4",
@@ -939,8 +939,8 @@
       "id": "ln108",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 800
+        "x": 1392,
+        "y": 808
       },
       "group": "galu",
       "label": "X5",
@@ -950,8 +950,8 @@
       "id": "ln109",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 736
+        "x": 1632,
+        "y": 744
       },
       "group": "galu",
       "label": "X5",
@@ -961,8 +961,8 @@
       "id": "ln110",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 720
+        "x": 1632,
+        "y": 728
       },
       "group": "galu",
       "label": "S5",
@@ -972,8 +972,8 @@
       "id": "ln111",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 768
+        "x": 1240,
+        "y": 776
       },
       "group": "galu",
       "label": "S5"
@@ -982,8 +982,8 @@
       "id": "ln112",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1184
+        "x": 1392,
+        "y": 1192
       },
       "group": "galu",
       "label": "S5",
@@ -993,8 +993,8 @@
       "id": "ln113",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 816
+        "x": 1552,
+        "y": 824
       },
       "group": "galu",
       "label": "X6"
@@ -1003,8 +1003,8 @@
       "id": "ln114",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 736
+        "x": 1792,
+        "y": 744
       },
       "group": "galu",
       "label": "X6"
@@ -1013,8 +1013,8 @@
       "id": "ln115",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 768
+        "x": 1792,
+        "y": 776
       },
       "group": "galu",
       "label": "S6"
@@ -1023,8 +1023,8 @@
       "id": "ln116",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 752
+        "x": 1240,
+        "y": 760
       },
       "group": "galu",
       "label": "S6"
@@ -1033,8 +1033,8 @@
       "id": "ln117",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1152
+        "x": 1392,
+        "y": 1160
       },
       "group": "galu",
       "label": "S6",
@@ -1044,8 +1044,8 @@
       "id": "ln118",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 768
+        "x": 1552,
+        "y": 776
       },
       "group": "galu",
       "label": "X7"
@@ -1054,8 +1054,8 @@
       "id": "ln119",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 800
+        "x": 1792,
+        "y": 808
       },
       "group": "galu",
       "label": "X7"
@@ -1064,8 +1064,8 @@
       "id": "ln120",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 816
+        "x": 1792,
+        "y": 824
       },
       "group": "galu",
       "label": "S7"
@@ -1074,8 +1074,8 @@
       "id": "ln121",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 736
+        "x": 1240,
+        "y": 744
       },
       "group": "galu",
       "label": "S7"
@@ -1084,8 +1084,8 @@
       "id": "ln122",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1136
+        "x": 1392,
+        "y": 1144
       },
       "group": "galu",
       "label": "S7",
@@ -1095,8 +1095,8 @@
       "id": "ln123",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 1024
+        "x": 1792,
+        "y": 1032
       },
       "group": "galu",
       "label": "C4"
@@ -1105,8 +1105,8 @@
       "id": "ln124",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 816
+        "x": 1632,
+        "y": 824
       },
       "group": "galu",
       "label": "C4",
@@ -1116,8 +1116,8 @@
       "id": "ln125",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 832
+        "x": 1792,
+        "y": 840
       },
       "group": "galu",
       "label": "CO"
@@ -1126,8 +1126,8 @@
       "id": "ln126",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1152
+        "x": 2032,
+        "y": 1160
       },
       "group": "galu",
       "label": "CO"
@@ -1136,8 +1136,8 @@
       "id": "ln127",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1120
+        "x": 1392,
+        "y": 1128
       },
       "group": "galu",
       "label": "N1",
@@ -1147,8 +1147,8 @@
       "id": "ln128",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1120
+        "x": 1632,
+        "y": 1128
       },
       "group": "galu",
       "label": "N1",
@@ -1158,8 +1158,8 @@
       "id": "ln129",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 1168
+        "x": 1392,
+        "y": 1176
       },
       "group": "galu",
       "label": "N2",
@@ -1169,8 +1169,8 @@
       "id": "ln130",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1136
+        "x": 1632,
+        "y": 1144
       },
       "group": "galu",
       "label": "N2",
@@ -1180,8 +1180,8 @@
       "id": "ln131",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1184
+        "x": 1552,
+        "y": 1192
       },
       "group": "galu",
       "label": "N3"
@@ -1190,8 +1190,8 @@
       "id": "ln132",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1168
+        "x": 1632,
+        "y": 1176
       },
       "group": "galu",
       "label": "N3",
@@ -1201,8 +1201,8 @@
       "id": "ln133",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 1136
+        "x": 1552,
+        "y": 1144
       },
       "group": "galu",
       "label": "N4"
@@ -1211,8 +1211,8 @@
       "id": "ln134",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1184
+        "x": 1632,
+        "y": 1192
       },
       "group": "galu",
       "label": "N4",
@@ -1222,8 +1222,8 @@
       "id": "ln135",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1152
+        "x": 1632,
+        "y": 1160
       },
       "group": "galu",
       "label": "P1",
@@ -1233,8 +1233,8 @@
       "id": "ln136",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 1200
+        "x": 1792,
+        "y": 1208
       },
       "group": "galu",
       "label": "P1"
@@ -1243,8 +1243,8 @@
       "id": "ln137",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 1200
+        "x": 1632,
+        "y": 1208
       },
       "group": "galu",
       "label": "P2",
@@ -1254,8 +1254,8 @@
       "id": "ln138",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 1184
+        "x": 1792,
+        "y": 1192
       },
       "group": "galu",
       "label": "P2"
@@ -1264,8 +1264,8 @@
       "id": "ln139",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 1216
+        "x": 1792,
+        "y": 1224
       },
       "group": "galu",
       "label": "Z"
@@ -1274,8 +1274,8 @@
       "id": "ln140",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1168
+        "x": 2032,
+        "y": 1176
       },
       "group": "galu",
       "label": "Z"
@@ -1284,8 +1284,8 @@
       "id": "ln141",
       "kind": "netlabel",
       "pos": {
-        "x": 2008,
-        "y": 1152
+        "x": 1864,
+        "y": 1160
       },
       "group": "galu",
       "label": "FQ1",
@@ -1295,8 +1295,8 @@
       "id": "ln142",
       "kind": "netlabel",
       "pos": {
-        "x": 2336,
-        "y": 1152
+        "x": 2208,
+        "y": 928
       },
       "group": "galu",
       "label": "FQ1"
@@ -1305,8 +1305,8 @@
       "id": "ln143",
       "kind": "netlabel",
       "pos": {
-        "x": 2008,
-        "y": 1168
+        "x": 1864,
+        "y": 1176
       },
       "group": "galu",
       "label": "FQ2",
@@ -1316,8 +1316,8 @@
       "id": "ln144",
       "kind": "netlabel",
       "pos": {
-        "x": 2336,
-        "y": 1216
+        "x": 2208,
+        "y": 984
       },
       "group": "galu",
       "label": "FQ2"
@@ -1327,7 +1327,7 @@
       "kind": "clock",
       "pos": {
         "x": 64,
-        "y": 0
+        "y": -32
       },
       "label": "CLK",
       "params": {
@@ -1339,7 +1339,7 @@
       "kind": "toggle",
       "pos": {
         "x": 232,
-        "y": 0
+        "y": -32
       },
       "label": "CLR",
       "params": {
@@ -1351,7 +1351,7 @@
       "kind": "netlabel",
       "pos": {
         "x": 136,
-        "y": 8
+        "y": -24
       },
       "label": "CLK"
     },
@@ -1359,7 +1359,7 @@
       "id": "ln203",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 176
       },
       "label": "CLK"
@@ -1368,7 +1368,7 @@
       "id": "ln204",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 608
       },
       "label": "CLK"
@@ -1397,8 +1397,8 @@
       "id": "ln207",
       "kind": "netlabel",
       "pos": {
-        "x": 2008,
-        "y": 1216
+        "x": 1864,
+        "y": 1224
       },
       "label": "CLK",
       "mirror": true
@@ -1408,7 +1408,7 @@
       "kind": "netlabel",
       "pos": {
         "x": 280,
-        "y": 8
+        "y": -24
       },
       "label": "CLR"
     },
@@ -1416,7 +1416,7 @@
       "id": "ln211",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 96
       },
       "label": "CLR",
@@ -1426,7 +1426,7 @@
       "id": "ln212",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 528
       },
       "label": "CLR",
@@ -1454,8 +1454,8 @@
       "id": "ln215",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1136
+        "x": 2032,
+        "y": 1144
       },
       "label": "CLR"
     },
@@ -1477,64 +1477,64 @@
       "id": "pd0",
       "kind": "pulldown",
       "pos": {
-        "x": 952,
-        "y": 1160
+        "x": 992,
+        "y": 1320
       }
     },
     {
       "id": "pd1",
       "kind": "pulldown",
       "pos": {
-        "x": 968,
-        "y": 1160
+        "x": 1008,
+        "y": 1320
       }
     },
     {
       "id": "pd2",
       "kind": "pulldown",
       "pos": {
-        "x": 888,
-        "y": 1160
+        "x": 928,
+        "y": 1320
       }
     },
     {
       "id": "pd3",
       "kind": "pulldown",
       "pos": {
-        "x": 920,
-        "y": 1160
+        "x": 960,
+        "y": 1320
       }
     },
     {
       "id": "pd4",
       "kind": "pulldown",
       "pos": {
-        "x": 904,
-        "y": 1160
+        "x": 944,
+        "y": 1320
       }
     },
     {
       "id": "pd5",
       "kind": "pulldown",
       "pos": {
-        "x": 856,
-        "y": 1160
+        "x": 896,
+        "y": 1320
       }
     },
     {
       "id": "pd6",
       "kind": "pulldown",
       "pos": {
-        "x": 872,
-        "y": 1160
+        "x": 912,
+        "y": 1320
       }
     },
     {
       "id": "pd7",
       "kind": "pulldown",
       "pos": {
-        "x": 936,
-        "y": 1160
+        "x": 976,
+        "y": 1320
       }
     },
     {
@@ -1621,7 +1621,7 @@
       "id": "opa0",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 112
       },
       "label": "A0"
@@ -1630,7 +1630,7 @@
       "id": "opa1",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 128
       },
       "label": "A1"
@@ -1639,7 +1639,7 @@
       "id": "opa2",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 144
       },
       "label": "A2"
@@ -1648,7 +1648,7 @@
       "id": "opa3",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 160
       },
       "label": "A3"
@@ -1657,7 +1657,7 @@
       "id": "opa4",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 176
       },
       "label": "A4"
@@ -1666,7 +1666,7 @@
       "id": "opa5",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 192
       },
       "label": "A5"
@@ -1675,7 +1675,7 @@
       "id": "opa6",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 208
       },
       "label": "A6"
@@ -1684,7 +1684,7 @@
       "id": "opa7",
       "kind": "netlabel",
       "pos": {
-        "x": 1472,
+        "x": 1536,
         "y": 224
       },
       "label": "A7"
@@ -1693,8 +1693,8 @@
       "id": "lt244",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 976
+        "x": 1632,
+        "y": 984
       },
       "label": "A0",
       "mirror": true
@@ -1703,8 +1703,8 @@
       "id": "lt245",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 888
+        "x": 1392,
+        "y": 896
       },
       "label": "B0",
       "mirror": true
@@ -1713,8 +1713,8 @@
       "id": "lt246",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 944
+        "x": 1632,
+        "y": 952
       },
       "label": "A1",
       "mirror": true
@@ -1723,8 +1723,8 @@
       "id": "lt247",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 936
+        "x": 1392,
+        "y": 944
       },
       "label": "B1",
       "mirror": true
@@ -1733,8 +1733,8 @@
       "id": "lt248",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 944
+        "x": 1792,
+        "y": 952
       },
       "label": "A2"
     },
@@ -1742,8 +1742,8 @@
       "id": "lt249",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 968
+        "x": 1552,
+        "y": 976
       },
       "label": "B2"
     },
@@ -1751,8 +1751,8 @@
       "id": "lt250",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 976
+        "x": 1792,
+        "y": 984
       },
       "label": "A3"
     },
@@ -1760,8 +1760,8 @@
       "id": "lt251",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 920
+        "x": 1552,
+        "y": 928
       },
       "label": "B3"
     },
@@ -1769,8 +1769,8 @@
       "id": "lt252",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 784
+        "x": 1632,
+        "y": 792
       },
       "label": "A4",
       "mirror": true
@@ -1779,8 +1779,8 @@
       "id": "lt253",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 720
+        "x": 1392,
+        "y": 728
       },
       "label": "B4",
       "mirror": true
@@ -1789,8 +1789,8 @@
       "id": "lt254",
       "kind": "netlabel",
       "pos": {
-        "x": 1776,
-        "y": 752
+        "x": 1632,
+        "y": 760
       },
       "label": "A5",
       "mirror": true
@@ -1799,8 +1799,8 @@
       "id": "lt255",
       "kind": "netlabel",
       "pos": {
-        "x": 1536,
-        "y": 768
+        "x": 1392,
+        "y": 776
       },
       "label": "B5",
       "mirror": true
@@ -1809,8 +1809,8 @@
       "id": "lt256",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 752
+        "x": 1792,
+        "y": 760
       },
       "label": "A6"
     },
@@ -1818,8 +1818,8 @@
       "id": "lt257",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 800
+        "x": 1552,
+        "y": 808
       },
       "label": "B6"
     },
@@ -1827,8 +1827,8 @@
       "id": "lt258",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 784
+        "x": 1792,
+        "y": 792
       },
       "label": "A7"
     },
@@ -1836,8 +1836,8 @@
       "id": "lt259",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 752
+        "x": 1552,
+        "y": 760
       },
       "label": "B7"
     },
@@ -1846,7 +1846,7 @@
       "kind": "vcc",
       "pos": {
         "x": 816,
-        "y": 64
+        "y": 32
       },
       "group": "gin"
     },
@@ -1854,8 +1854,8 @@
       "id": "gio",
       "kind": "gnd",
       "pos": {
-        "x": 424,
-        "y": 144
+        "x": 416,
+        "y": 48
       },
       "group": "gin"
     },
@@ -1899,7 +1899,7 @@
       "id": "gah",
       "kind": "gnd",
       "pos": {
-        "x": 1192,
+        "x": 1256,
         "y": 208
       },
       "group": "gra"
@@ -1908,7 +1908,7 @@
       "id": "vao",
       "kind": "vcc",
       "pos": {
-        "x": 1024,
+        "x": 1088,
         "y": 248
       },
       "group": "gra"
@@ -1917,7 +1917,7 @@
       "id": "gao",
       "kind": "gnd",
       "pos": {
-        "x": 1192,
+        "x": 1256,
         "y": 448
       },
       "group": "gra"
@@ -1926,7 +1926,7 @@
       "id": "val",
       "kind": "vcc",
       "pos": {
-        "x": 1024,
+        "x": 1088,
         "y": 472
       },
       "group": "gra"
@@ -1935,8 +1935,8 @@
       "id": "geo",
       "kind": "gnd",
       "pos": {
-        "x": 1192,
-        "y": 880
+        "x": 1256,
+        "y": 888
       },
       "group": "galu"
     },
@@ -1944,8 +1944,8 @@
       "id": "gxh",
       "kind": "gnd",
       "pos": {
-        "x": 1528,
-        "y": 832
+        "x": 1384,
+        "y": 840
       },
       "group": "galu"
     },
@@ -1953,8 +1953,8 @@
       "id": "vxl",
       "kind": "vcc",
       "pos": {
-        "x": 1696,
-        "y": 848
+        "x": 1552,
+        "y": 856
       },
       "group": "galu"
     },
@@ -1962,8 +1962,8 @@
       "id": "gxl",
       "kind": "gnd",
       "pos": {
-        "x": 1528,
-        "y": 1000
+        "x": 1384,
+        "y": 1008
       },
       "group": "galu"
     },
@@ -1971,8 +1971,8 @@
       "id": "gsh",
       "kind": "gnd",
       "pos": {
-        "x": 1768,
-        "y": 848
+        "x": 1624,
+        "y": 856
       },
       "group": "galu"
     },
@@ -1980,8 +1980,8 @@
       "id": "vsl",
       "kind": "vcc",
       "pos": {
-        "x": 1936,
-        "y": 872
+        "x": 1792,
+        "y": 880
       },
       "group": "galu"
     },
@@ -1989,8 +1989,8 @@
       "id": "gsl",
       "kind": "gnd",
       "pos": {
-        "x": 1768,
-        "y": 1040
+        "x": 1624,
+        "y": 1048
       },
       "group": "galu"
     },
@@ -1998,8 +1998,8 @@
       "id": "vnor",
       "kind": "vcc",
       "pos": {
-        "x": 1696,
-        "y": 1080
+        "x": 1552,
+        "y": 1088
       },
       "group": "galu"
     },
@@ -2007,8 +2007,8 @@
       "id": "gnor",
       "kind": "gnd",
       "pos": {
-        "x": 1528,
-        "y": 1232
+        "x": 1384,
+        "y": 1240
       },
       "group": "galu"
     },
@@ -2016,8 +2016,8 @@
       "id": "vand",
       "kind": "vcc",
       "pos": {
-        "x": 1936,
-        "y": 1080
+        "x": 1792,
+        "y": 1088
       },
       "group": "galu"
     },
@@ -2025,8 +2025,8 @@
       "id": "gand",
       "kind": "gnd",
       "pos": {
-        "x": 1768,
-        "y": 1232
+        "x": 1624,
+        "y": 1240
       },
       "group": "galu"
     },
@@ -2034,8 +2034,8 @@
       "id": "vfl",
       "kind": "vcc",
       "pos": {
-        "x": 2176,
-        "y": 1080
+        "x": 2032,
+        "y": 1088
       },
       "group": "galu"
     },
@@ -2043,8 +2043,8 @@
       "id": "gfl",
       "kind": "gnd",
       "pos": {
-        "x": 2008,
-        "y": 1248
+        "x": 1864,
+        "y": 1256
       },
       "group": "galu"
     },
@@ -2052,8 +2052,8 @@
       "id": "tvgin0",
       "kind": "vcc",
       "pos": {
-        "x": 536,
-        "y": 64
+        "x": 304,
+        "y": 32
       },
       "group": "gin"
     },
@@ -2061,8 +2061,8 @@
       "id": "tlvgin0",
       "kind": "netlabel",
       "pos": {
-        "x": 584,
-        "y": 80
+        "x": 352,
+        "y": 48
       },
       "group": "gin",
       "label": "VCC"
@@ -2072,7 +2072,7 @@
       "kind": "netlabel",
       "pos": {
         "x": 648,
-        "y": 104
+        "y": 72
       },
       "group": "gin",
       "label": "VCC",
@@ -2082,8 +2082,8 @@
       "id": "tvgrb1",
       "kind": "vcc",
       "pos": {
-        "x": 64,
-        "y": 440
+        "x": 120,
+        "y": 296
       },
       "group": "grb"
     },
@@ -2091,8 +2091,8 @@
       "id": "tlvgrb1",
       "kind": "netlabel",
       "pos": {
-        "x": 112,
-        "y": 456
+        "x": 168,
+        "y": 312
       },
       "group": "grb",
       "label": "VCC"
@@ -2112,8 +2112,8 @@
       "id": "tggrb3",
       "kind": "gnd",
       "pos": {
-        "x": 64,
-        "y": 520
+        "x": 232,
+        "y": 312
       },
       "group": "grb"
     },
@@ -2121,8 +2121,8 @@
       "id": "tlggrb3",
       "kind": "netlabel",
       "pos": {
-        "x": 112,
-        "y": 504
+        "x": 280,
+        "y": 296
       },
       "group": "grb",
       "label": "GND"
@@ -2175,8 +2175,8 @@
       "id": "tggra4",
       "kind": "gnd",
       "pos": {
-        "x": 1624,
-        "y": 224
+        "x": 1736,
+        "y": 64
       },
       "group": "gra"
     },
@@ -2184,8 +2184,8 @@
       "id": "tlggra4",
       "kind": "netlabel",
       "pos": {
-        "x": 1672,
-        "y": 208
+        "x": 1784,
+        "y": 48
       },
       "group": "gra",
       "label": "GND"
@@ -2194,7 +2194,7 @@
       "id": "lt335",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 80
       },
       "group": "gra",
@@ -2204,7 +2204,7 @@
       "id": "lt336",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 96
       },
       "group": "gra",
@@ -2214,7 +2214,7 @@
       "id": "lt337",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 512
       },
       "group": "gra",
@@ -2224,7 +2224,7 @@
       "id": "lt338",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 528
       },
       "group": "gra",
@@ -2234,8 +2234,8 @@
       "id": "tvgra8",
       "kind": "vcc",
       "pos": {
-        "x": 1080,
-        "y": 224
+        "x": 1624,
+        "y": 48
       },
       "group": "gra"
     },
@@ -2243,8 +2243,8 @@
       "id": "tlvgra8",
       "kind": "netlabel",
       "pos": {
-        "x": 1128,
-        "y": 240
+        "x": 1672,
+        "y": 64
       },
       "group": "gra",
       "label": "VCC"
@@ -2253,7 +2253,7 @@
       "id": "lt354",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 288
       },
       "group": "gra",
@@ -2263,8 +2263,8 @@
       "id": "tggalu9",
       "kind": "gnd",
       "pos": {
-        "x": 2216,
-        "y": 1088
+        "x": 2240,
+        "y": 712
       },
       "group": "galu"
     },
@@ -2272,8 +2272,8 @@
       "id": "tlggalu9",
       "kind": "netlabel",
       "pos": {
-        "x": 2264,
-        "y": 1072
+        "x": 2288,
+        "y": 696
       },
       "group": "galu",
       "label": "GND"
@@ -2282,8 +2282,8 @@
       "id": "lt357",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1184
+        "x": 2032,
+        "y": 1192
       },
       "group": "galu",
       "label": "GND"
@@ -2292,8 +2292,8 @@
       "id": "lt358",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1200
+        "x": 2032,
+        "y": 1208
       },
       "group": "galu",
       "label": "GND"
@@ -2302,8 +2302,8 @@
       "id": "lt359",
       "kind": "netlabel",
       "pos": {
-        "x": 2176,
-        "y": 1216
+        "x": 2032,
+        "y": 1224
       },
       "group": "galu",
       "label": "GND"
@@ -2312,8 +2312,8 @@
       "id": "lt360",
       "kind": "netlabel",
       "pos": {
-        "x": 2008,
-        "y": 1120
+        "x": 1864,
+        "y": 1128
       },
       "group": "galu",
       "label": "GND",
@@ -2323,8 +2323,8 @@
       "id": "lt361",
       "kind": "netlabel",
       "pos": {
-        "x": 2008,
-        "y": 1136
+        "x": 1864,
+        "y": 1144
       },
       "group": "galu",
       "label": "GND",
@@ -2334,8 +2334,8 @@
       "id": "tvgalu10",
       "kind": "vcc",
       "pos": {
-        "x": 1224,
-        "y": 744
+        "x": 2128,
+        "y": 696
       },
       "group": "galu"
     },
@@ -2343,8 +2343,8 @@
       "id": "tlvgalu10",
       "kind": "netlabel",
       "pos": {
-        "x": 1272,
-        "y": 760
+        "x": 2176,
+        "y": 712
       },
       "group": "galu",
       "label": "VCC"
@@ -2353,8 +2353,8 @@
       "id": "lt364",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
-        "y": 720
+        "x": 1240,
+        "y": 728
       },
       "group": "galu",
       "label": "VCC"
@@ -2384,7 +2384,7 @@
       "id": "lvah",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
+        "x": 1072,
         "y": 80
       },
       "group": "gra",
@@ -2395,7 +2395,7 @@
       "id": "lgal",
       "kind": "netlabel",
       "pos": {
-        "x": 1176,
+        "x": 1240,
         "y": 624
       },
       "group": "gra",
@@ -2405,8 +2405,8 @@
       "id": "lveo",
       "kind": "netlabel",
       "pos": {
-        "x": 1008,
-        "y": 720
+        "x": 1072,
+        "y": 728
       },
       "group": "galu",
       "label": "VCC",
@@ -2416,8 +2416,8 @@
       "id": "lvxh",
       "kind": "netlabel",
       "pos": {
-        "x": 1696,
-        "y": 720
+        "x": 1552,
+        "y": 728
       },
       "group": "galu",
       "label": "VCC"
@@ -2426,8 +2426,8 @@
       "id": "lvsh",
       "kind": "netlabel",
       "pos": {
-        "x": 1936,
-        "y": 720
+        "x": 1792,
+        "y": 728
       },
       "group": "galu",
       "label": "VCC"
@@ -2437,7 +2437,7 @@
       "kind": "netlabel",
       "pos": {
         "x": 648,
-        "y": 248
+        "y": 216
       },
       "group": "gin",
       "label": "GND",
@@ -2447,8 +2447,8 @@
       "id": "tlgio",
       "kind": "netlabel",
       "pos": {
-        "x": 472,
-        "y": 128
+        "x": 464,
+        "y": 32
       },
       "group": "gin",
       "label": "GND"
@@ -4262,7 +4262,7 @@
       "points": [
         {
           "x": 832,
-          "y": 112
+          "y": 80
         }
       ]
     },
@@ -4412,7 +4412,7 @@
       },
       "points": [
         {
-          "x": 1208,
+          "x": 1272,
           "y": 200
         }
       ]
@@ -4431,7 +4431,7 @@
       },
       "points": [
         {
-          "x": 1040,
+          "x": 1104,
           "y": 296
         }
       ]
@@ -4450,7 +4450,7 @@
       },
       "points": [
         {
-          "x": 1208,
+          "x": 1272,
           "y": 440
         }
       ]
@@ -4469,7 +4469,7 @@
       },
       "points": [
         {
-          "x": 1040,
+          "x": 1104,
           "y": 520
         }
       ]
@@ -4516,8 +4516,8 @@
       },
       "points": [
         {
-          "x": 1208,
-          "y": 872
+          "x": 1272,
+          "y": 880
         }
       ]
     },
@@ -4549,8 +4549,8 @@
       },
       "points": [
         {
-          "x": 1544,
-          "y": 824
+          "x": 1400,
+          "y": 832
         }
       ]
     },
@@ -4568,8 +4568,8 @@
       },
       "points": [
         {
-          "x": 1712,
-          "y": 896
+          "x": 1568,
+          "y": 904
         }
       ]
     },
@@ -4587,8 +4587,8 @@
       },
       "points": [
         {
-          "x": 1544,
-          "y": 992
+          "x": 1400,
+          "y": 1000
         }
       ]
     },
@@ -4620,8 +4620,8 @@
       },
       "points": [
         {
-          "x": 1784,
-          "y": 840
+          "x": 1640,
+          "y": 848
         }
       ]
     },
@@ -4639,8 +4639,8 @@
       },
       "points": [
         {
-          "x": 1952,
-          "y": 920
+          "x": 1808,
+          "y": 928
         }
       ]
     },
@@ -4658,8 +4658,8 @@
       },
       "points": [
         {
-          "x": 1784,
-          "y": 1032
+          "x": 1640,
+          "y": 1040
         }
       ]
     },
@@ -4677,8 +4677,8 @@
       },
       "points": [
         {
-          "x": 1712,
-          "y": 1128
+          "x": 1568,
+          "y": 1136
         }
       ]
     },
@@ -4696,8 +4696,8 @@
       },
       "points": [
         {
-          "x": 1544,
-          "y": 1224
+          "x": 1400,
+          "y": 1232
         }
       ]
     },
@@ -4715,8 +4715,8 @@
       },
       "points": [
         {
-          "x": 1952,
-          "y": 1128
+          "x": 1808,
+          "y": 1136
         }
       ]
     },
@@ -4734,8 +4734,8 @@
       },
       "points": [
         {
-          "x": 1784,
-          "y": 1224
+          "x": 1640,
+          "y": 1232
         }
       ]
     },
@@ -4753,8 +4753,8 @@
       },
       "points": [
         {
-          "x": 2192,
-          "y": 1128
+          "x": 2048,
+          "y": 1136
         }
       ]
     },
@@ -4772,8 +4772,8 @@
       },
       "points": [
         {
-          "x": 2024,
-          "y": 1240
+          "x": 1880,
+          "y": 1248
         }
       ]
     },
@@ -4791,16 +4791,16 @@
       },
       "points": [
         {
-          "x": 576,
-          "y": 88
+          "x": 344,
+          "y": 56
         },
         {
-          "x": 576,
-          "y": 104
+          "x": 344,
+          "y": 72
         },
         {
-          "x": 552,
-          "y": 104
+          "x": 320,
+          "y": 72
         }
       ]
     },
@@ -4832,16 +4832,16 @@
       },
       "points": [
         {
-          "x": 104,
-          "y": 464
+          "x": 160,
+          "y": 320
         },
         {
-          "x": 104,
-          "y": 480
+          "x": 160,
+          "y": 336
         },
         {
-          "x": 80,
-          "y": 480
+          "x": 136,
+          "y": 336
         }
       ]
     },
@@ -4873,8 +4873,8 @@
       },
       "points": [
         {
-          "x": 80,
-          "y": 512
+          "x": 248,
+          "y": 304
         }
       ]
     },
@@ -4948,8 +4948,8 @@
       },
       "points": [
         {
-          "x": 1640,
-          "y": 216
+          "x": 1752,
+          "y": 56
         }
       ]
     },
@@ -5023,16 +5023,16 @@
       },
       "points": [
         {
-          "x": 1120,
-          "y": 248
+          "x": 1664,
+          "y": 72
         },
         {
-          "x": 1120,
-          "y": 264
+          "x": 1664,
+          "y": 88
         },
         {
-          "x": 1096,
-          "y": 264
+          "x": 1640,
+          "y": 88
         }
       ]
     },
@@ -5064,8 +5064,8 @@
       },
       "points": [
         {
-          "x": 2232,
-          "y": 1080
+          "x": 2256,
+          "y": 704
         }
       ]
     },
@@ -5153,16 +5153,16 @@
       },
       "points": [
         {
-          "x": 1264,
-          "y": 768
+          "x": 2168,
+          "y": 720
         },
         {
-          "x": 1264,
-          "y": 784
+          "x": 2168,
+          "y": 736
         },
         {
-          "x": 1240,
-          "y": 784
+          "x": 2144,
+          "y": 736
         }
       ]
     },
@@ -5499,7 +5499,16 @@
         "kind": "junction",
         "junction": "b3j1272"
       },
-      "points": [],
+      "points": [
+        {
+          "x": 1112,
+          "y": 832
+        },
+        {
+          "x": 1112,
+          "y": 824
+        }
+      ],
       "color": "g7"
     },
     {
@@ -5583,7 +5592,16 @@
         "kind": "junction",
         "junction": "b4j1256"
       },
-      "points": [],
+      "points": [
+        {
+          "x": 1112,
+          "y": 816
+        },
+        {
+          "x": 1112,
+          "y": 808
+        }
+      ],
       "color": "g7"
     },
     {
@@ -5667,7 +5685,16 @@
         "kind": "junction",
         "junction": "b5j1240"
       },
-      "points": [],
+      "points": [
+        {
+          "x": 1112,
+          "y": 800
+        },
+        {
+          "x": 1112,
+          "y": 792
+        }
+      ],
       "color": "g7"
     },
     {
@@ -5751,7 +5778,16 @@
         "kind": "junction",
         "junction": "b6j1224"
       },
-      "points": [],
+      "points": [
+        {
+          "x": 1112,
+          "y": 784
+        },
+        {
+          "x": 1112,
+          "y": 776
+        }
+      ],
       "color": "g7"
     },
     {
@@ -5868,7 +5904,8 @@
           "x": 584,
           "y": 344
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb0s1",
@@ -5881,7 +5918,8 @@
         "kind": "junction",
         "junction": "qb0j672"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb0s2",
@@ -5894,7 +5932,8 @@
         "kind": "junction",
         "junction": "qb0j784"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb0v2",
@@ -5906,7 +5945,8 @@
         "kind": "junction",
         "junction": "qb0j784"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb0s3",
@@ -5919,7 +5959,8 @@
         "kind": "junction",
         "junction": "qb0j848"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb0v3",
@@ -5931,7 +5972,8 @@
         "kind": "junction",
         "junction": "qb0j848"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb1s0",
@@ -5949,7 +5991,8 @@
           "x": 600,
           "y": 360
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb1s1",
@@ -5962,7 +6005,8 @@
         "kind": "junction",
         "junction": "qb1j656"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb1s2",
@@ -5975,7 +6019,8 @@
         "kind": "junction",
         "junction": "qb1j760"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb1v2",
@@ -5987,7 +6032,8 @@
         "kind": "junction",
         "junction": "qb1j760"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb1s3",
@@ -6000,7 +6046,8 @@
         "kind": "junction",
         "junction": "qb1j832"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb1v3",
@@ -6012,7 +6059,8 @@
         "kind": "junction",
         "junction": "qb1j832"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb2s0",
@@ -6030,7 +6078,8 @@
           "x": 616,
           "y": 376
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb2s1",
@@ -6043,7 +6092,8 @@
         "kind": "junction",
         "junction": "qb2j640"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb2s2",
@@ -6056,7 +6106,8 @@
         "kind": "junction",
         "junction": "qb2j736"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb2v2",
@@ -6068,7 +6119,8 @@
         "kind": "junction",
         "junction": "qb2j736"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb2s3",
@@ -6081,7 +6133,8 @@
         "kind": "junction",
         "junction": "qb2j816"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb2v3",
@@ -6093,7 +6146,8 @@
         "kind": "junction",
         "junction": "qb2j816"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb3s0",
@@ -6111,7 +6165,8 @@
           "x": 632,
           "y": 392
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb3s1",
@@ -6124,7 +6179,8 @@
         "kind": "junction",
         "junction": "qb3j624"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb3s2",
@@ -6137,7 +6193,8 @@
         "kind": "junction",
         "junction": "qb3j712"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb3v2",
@@ -6149,7 +6206,8 @@
         "kind": "junction",
         "junction": "qb3j712"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb3s3",
@@ -6162,7 +6220,8 @@
         "kind": "junction",
         "junction": "qb3j800"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb3v3",
@@ -6174,7 +6233,8 @@
         "kind": "junction",
         "junction": "qb3j800"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb4s0",
@@ -6192,7 +6252,8 @@
           "x": 568,
           "y": 408
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb4s1",
@@ -6205,7 +6266,8 @@
         "kind": "junction",
         "junction": "qb4j416"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb4s2",
@@ -6218,7 +6280,8 @@
         "kind": "junction",
         "junction": "qb4j608"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb4v2",
@@ -6230,7 +6293,8 @@
         "kind": "junction",
         "junction": "qb4j608"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb4s3",
@@ -6243,7 +6307,8 @@
         "kind": "junction",
         "junction": "qb4j688"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb4v3",
@@ -6255,7 +6320,8 @@
         "kind": "junction",
         "junction": "qb4j688"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb5s0",
@@ -6273,7 +6339,8 @@
           "x": 552,
           "y": 400
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb5s1",
@@ -6286,7 +6353,8 @@
         "kind": "junction",
         "junction": "qb5j424"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb5s2",
@@ -6299,7 +6367,8 @@
         "kind": "junction",
         "junction": "qb5j592"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb5v2",
@@ -6311,7 +6380,8 @@
         "kind": "junction",
         "junction": "qb5j592"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb5s3",
@@ -6324,7 +6394,8 @@
         "kind": "junction",
         "junction": "qb5j664"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb5v3",
@@ -6336,7 +6407,8 @@
         "kind": "junction",
         "junction": "qb5j664"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb6s0",
@@ -6354,7 +6426,8 @@
           "x": 536,
           "y": 384
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb6s1",
@@ -6367,7 +6440,8 @@
         "kind": "junction",
         "junction": "qb6j440"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb6s2",
@@ -6380,7 +6454,8 @@
         "kind": "junction",
         "junction": "qb6j576"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb6v2",
@@ -6392,7 +6467,8 @@
         "kind": "junction",
         "junction": "qb6j576"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb6s3",
@@ -6405,7 +6481,8 @@
         "kind": "junction",
         "junction": "qb6j640"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb6v3",
@@ -6417,7 +6494,8 @@
         "kind": "junction",
         "junction": "qb6j640"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb7s0",
@@ -6435,7 +6513,8 @@
           "x": 520,
           "y": 368
         }
-      ]
+      ],
+      "color": "g2"
     },
     {
       "id": "qb7s1",
@@ -6448,7 +6527,8 @@
         "kind": "junction",
         "junction": "qb7j456"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb7s2",
@@ -6461,7 +6541,8 @@
         "kind": "junction",
         "junction": "qb7j560"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb7v2",
@@ -6473,7 +6554,8 @@
         "kind": "junction",
         "junction": "qb7j560"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb7s3",
@@ -6486,7 +6568,8 @@
         "kind": "junction",
         "junction": "qb7j616"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qb7v3",
@@ -6498,7 +6581,8 @@
         "kind": "junction",
         "junction": "qb7j616"
       },
-      "points": []
+      "points": [],
+      "color": "g2"
     },
     {
       "id": "qa0s0",
@@ -6513,10 +6597,11 @@
       },
       "points": [
         {
-          "x": 1328,
+          "x": 1392,
           "y": 120
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa0s1",
@@ -6529,7 +6614,8 @@
         "kind": "junction",
         "junction": "qa0j872"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa0s2",
@@ -6542,7 +6628,8 @@
         "kind": "junction",
         "junction": "qa0j984"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa0v2",
@@ -6554,7 +6641,8 @@
         "kind": "junction",
         "junction": "qa0j984"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa0s3",
@@ -6567,7 +6655,8 @@
         "kind": "junction",
         "junction": "qa0j1048"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa0v3",
@@ -6579,7 +6668,8 @@
         "kind": "junction",
         "junction": "qa0j1048"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa1s0",
@@ -6594,10 +6684,11 @@
       },
       "points": [
         {
-          "x": 1344,
+          "x": 1408,
           "y": 136
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa1s1",
@@ -6610,7 +6701,8 @@
         "kind": "junction",
         "junction": "qa1j856"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa1s2",
@@ -6623,7 +6715,8 @@
         "kind": "junction",
         "junction": "qa1j960"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa1v2",
@@ -6635,7 +6728,8 @@
         "kind": "junction",
         "junction": "qa1j960"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa1s3",
@@ -6648,7 +6742,8 @@
         "kind": "junction",
         "junction": "qa1j1032"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa1v3",
@@ -6660,7 +6755,8 @@
         "kind": "junction",
         "junction": "qa1j1032"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa2s0",
@@ -6675,10 +6771,11 @@
       },
       "points": [
         {
-          "x": 1280,
+          "x": 1344,
           "y": 152
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa2s1",
@@ -6691,7 +6788,8 @@
         "kind": "junction",
         "junction": "qa2j840"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa2s2",
@@ -6704,7 +6802,8 @@
         "kind": "junction",
         "junction": "qa2j936"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa2v2",
@@ -6716,7 +6815,8 @@
         "kind": "junction",
         "junction": "qa2j936"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa2s3",
@@ -6729,7 +6829,8 @@
         "kind": "junction",
         "junction": "qa2j1016"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa2v3",
@@ -6741,7 +6842,8 @@
         "kind": "junction",
         "junction": "qa2j1016"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa3s0",
@@ -6756,10 +6858,11 @@
       },
       "points": [
         {
-          "x": 1248,
+          "x": 1312,
           "y": 168
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa3s1",
@@ -6772,7 +6875,8 @@
         "kind": "junction",
         "junction": "qa3j824"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa3s2",
@@ -6785,7 +6889,8 @@
         "kind": "junction",
         "junction": "qa3j912"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa3v2",
@@ -6797,7 +6902,8 @@
         "kind": "junction",
         "junction": "qa3j912"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa3s3",
@@ -6810,7 +6916,8 @@
         "kind": "junction",
         "junction": "qa3j1000"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa3v3",
@@ -6822,7 +6929,8 @@
         "kind": "junction",
         "junction": "qa3j1000"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa4s0",
@@ -6837,10 +6945,11 @@
       },
       "points": [
         {
-          "x": 1232,
+          "x": 1296,
           "y": 168
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa4s1",
@@ -6853,7 +6962,8 @@
         "kind": "junction",
         "junction": "qa4j632"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa4s2",
@@ -6866,7 +6976,8 @@
         "kind": "junction",
         "junction": "qa4j808"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa4v2",
@@ -6878,7 +6989,8 @@
         "kind": "junction",
         "junction": "qa4j808"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa4s3",
@@ -6891,7 +7003,8 @@
         "kind": "junction",
         "junction": "qa4j888"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa4v3",
@@ -6903,7 +7016,8 @@
         "kind": "junction",
         "junction": "qa4j888"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa5s0",
@@ -6918,10 +7032,11 @@
       },
       "points": [
         {
-          "x": 1264,
+          "x": 1328,
           "y": 152
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa5s1",
@@ -6934,7 +7049,8 @@
         "kind": "junction",
         "junction": "qa5j648"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa5s2",
@@ -6947,7 +7063,8 @@
         "kind": "junction",
         "junction": "qa5j792"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa5v2",
@@ -6959,7 +7076,8 @@
         "kind": "junction",
         "junction": "qa5j792"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa5s3",
@@ -6972,7 +7090,8 @@
         "kind": "junction",
         "junction": "qa5j864"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa5v3",
@@ -6984,7 +7103,8 @@
         "kind": "junction",
         "junction": "qa5j864"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa6s0",
@@ -6999,10 +7119,11 @@
       },
       "points": [
         {
-          "x": 1296,
+          "x": 1360,
           "y": 136
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa6s1",
@@ -7015,7 +7136,8 @@
         "kind": "junction",
         "junction": "qa6j664"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa6s2",
@@ -7028,7 +7150,8 @@
         "kind": "junction",
         "junction": "qa6j776"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa6v2",
@@ -7040,7 +7163,8 @@
         "kind": "junction",
         "junction": "qa6j776"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa6s3",
@@ -7053,7 +7177,8 @@
         "kind": "junction",
         "junction": "qa6j840"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa6v3",
@@ -7065,7 +7190,8 @@
         "kind": "junction",
         "junction": "qa6j840"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa7s0",
@@ -7080,10 +7206,11 @@
       },
       "points": [
         {
-          "x": 1312,
+          "x": 1376,
           "y": 120
         }
-      ]
+      ],
+      "color": "g6"
     },
     {
       "id": "qa7s1",
@@ -7096,7 +7223,8 @@
         "kind": "junction",
         "junction": "qa7j680"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa7s2",
@@ -7109,7 +7237,8 @@
         "kind": "junction",
         "junction": "qa7j760"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa7v2",
@@ -7121,7 +7250,8 @@
         "kind": "junction",
         "junction": "qa7j760"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa7s3",
@@ -7134,7 +7264,8 @@
         "kind": "junction",
         "junction": "qa7j816"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "qa7v3",
@@ -7146,7 +7277,8 @@
         "kind": "junction",
         "junction": "qa7j816"
       },
-      "points": []
+      "points": [],
+      "color": "g6"
     },
     {
       "id": "w118t",
@@ -7162,8 +7294,8 @@
       },
       "points": [
         {
-          "x": 440,
-          "y": 136
+          "x": 432,
+          "y": 40
         }
       ]
     },
@@ -7177,7 +7309,8 @@
         "kind": "junction",
         "junction": "b5j400"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs868_3",
@@ -7189,7 +7322,8 @@
         "kind": "junction",
         "junction": "b5j608"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs868_4",
@@ -7201,7 +7335,8 @@
         "kind": "junction",
         "junction": "b5j1240"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs868_5",
@@ -7213,7 +7348,8 @@
         "kind": "junction",
         "junction": "b5j1864"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs868_6",
@@ -7226,7 +7362,8 @@
         "component": "pd5",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs884_8",
@@ -7238,7 +7375,8 @@
         "kind": "junction",
         "junction": "b6j384"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs884_9",
@@ -7250,7 +7388,8 @@
         "kind": "junction",
         "junction": "b6j592"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs884_10",
@@ -7262,7 +7401,8 @@
         "kind": "junction",
         "junction": "b6j1224"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs884_11",
@@ -7274,7 +7414,8 @@
         "kind": "junction",
         "junction": "b6j1840"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs884_12",
@@ -7287,7 +7428,8 @@
         "component": "pd6",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_14",
@@ -7299,7 +7441,8 @@
         "kind": "junction",
         "junction": "b2j1016"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_15",
@@ -7311,7 +7454,8 @@
         "kind": "junction",
         "junction": "b2j656"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_16",
@@ -7323,7 +7467,8 @@
         "kind": "junction",
         "junction": "b2j816"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_17",
@@ -7335,7 +7480,8 @@
         "kind": "junction",
         "junction": "b2j1288"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_18",
@@ -7347,7 +7493,8 @@
         "kind": "junction",
         "junction": "b2j1936"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs900_19",
@@ -7360,7 +7507,8 @@
         "component": "pd2",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs916_21",
@@ -7372,7 +7520,8 @@
         "kind": "junction",
         "junction": "b4j416"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs916_22",
@@ -7384,7 +7533,8 @@
         "kind": "junction",
         "junction": "b4j624"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs916_23",
@@ -7396,7 +7546,8 @@
         "kind": "junction",
         "junction": "b4j1256"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs916_24",
@@ -7408,7 +7559,8 @@
         "kind": "junction",
         "junction": "b4j1888"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs916_25",
@@ -7421,7 +7573,8 @@
         "component": "pd4",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_27",
@@ -7433,7 +7586,8 @@
         "kind": "junction",
         "junction": "b3j1000"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_28",
@@ -7445,7 +7599,8 @@
         "kind": "junction",
         "junction": "b3j640"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_29",
@@ -7457,7 +7612,8 @@
         "kind": "junction",
         "junction": "b3j800"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_30",
@@ -7469,7 +7625,8 @@
         "kind": "junction",
         "junction": "b3j1272"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_31",
@@ -7481,7 +7638,8 @@
         "kind": "junction",
         "junction": "b3j1912"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs932_32",
@@ -7494,7 +7652,8 @@
         "component": "pd3",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs948_34",
@@ -7506,7 +7665,8 @@
         "kind": "junction",
         "junction": "b7j368"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs948_35",
@@ -7518,7 +7678,8 @@
         "kind": "junction",
         "junction": "b7j576"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs948_36",
@@ -7530,7 +7691,8 @@
         "kind": "junction",
         "junction": "b7j1208"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs948_37",
@@ -7542,7 +7704,8 @@
         "kind": "junction",
         "junction": "b7j1816"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs948_38",
@@ -7555,7 +7718,8 @@
         "component": "pd7",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_40",
@@ -7567,7 +7731,8 @@
         "kind": "junction",
         "junction": "b0j1048"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_41",
@@ -7579,7 +7744,8 @@
         "kind": "junction",
         "junction": "b0j688"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_42",
@@ -7591,7 +7757,8 @@
         "kind": "junction",
         "junction": "b0j848"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_43",
@@ -7603,7 +7770,8 @@
         "kind": "junction",
         "junction": "b0j1320"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_44",
@@ -7615,7 +7783,8 @@
         "kind": "junction",
         "junction": "b0j1984"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs964_45",
@@ -7628,7 +7797,8 @@
         "component": "pd0",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_47",
@@ -7640,7 +7810,8 @@
         "kind": "junction",
         "junction": "b1j1032"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_48",
@@ -7652,7 +7823,8 @@
         "kind": "junction",
         "junction": "b1j672"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_49",
@@ -7664,7 +7836,8 @@
         "kind": "junction",
         "junction": "b1j832"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_50",
@@ -7676,7 +7849,8 @@
         "kind": "junction",
         "junction": "b1j1304"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_51",
@@ -7688,7 +7862,8 @@
         "kind": "junction",
         "junction": "b1j1960"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "bs980_52",
@@ -7701,7 +7876,8 @@
         "component": "pd1",
         "pin": "p"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "b0s1",
@@ -7716,8 +7892,8 @@
       },
       "points": [
         {
-          "x": 968,
-          "y": 256
+          "x": 1008,
+          "y": 224
         }
       ],
       "color": "g7"
@@ -7735,8 +7911,8 @@
       },
       "points": [
         {
-          "x": 984,
-          "y": 240
+          "x": 1024,
+          "y": 208
         }
       ],
       "color": "g7"
@@ -7754,8 +7930,8 @@
       },
       "points": [
         {
-          "x": 904,
-          "y": 224
+          "x": 944,
+          "y": 192
         }
       ],
       "color": "g7"
@@ -7773,8 +7949,8 @@
       },
       "points": [
         {
-          "x": 936,
-          "y": 208
+          "x": 976,
+          "y": 176
         }
       ],
       "color": "g7"
@@ -7788,14 +7964,9 @@
       },
       "b": {
         "kind": "junction",
-        "junction": "b4j824t1"
+        "junction": "b4j824t1a"
       },
-      "points": [
-        {
-          "x": 920,
-          "y": 168
-        }
-      ],
+      "points": [],
       "color": "g7"
     },
     {
@@ -7807,14 +7978,9 @@
       },
       "b": {
         "kind": "junction",
-        "junction": "b5j808t2"
+        "junction": "b5j808t2a"
       },
-      "points": [
-        {
-          "x": 872,
-          "y": 152
-        }
-      ],
+      "points": [],
       "color": "g7"
     },
     {
@@ -7826,14 +7992,9 @@
       },
       "b": {
         "kind": "junction",
-        "junction": "b6j792t3"
+        "junction": "b6j792t3a"
       },
-      "points": [
-        {
-          "x": 888,
-          "y": 136
-        }
-      ],
+      "points": [],
       "color": "g7"
     },
     {
@@ -7845,14 +8006,9 @@
       },
       "b": {
         "kind": "junction",
-        "junction": "b7j776t4"
+        "junction": "b7j776t4a"
       },
-      "points": [
-        {
-          "x": 952,
-          "y": 120
-        }
-      ],
+      "points": [],
       "color": "g7"
     },
     {
@@ -7863,9 +8019,23 @@
       },
       "b": {
         "kind": "junction",
+        "junction": "b4j824t1a"
+      },
+      "points": [],
+      "color": "g7"
+    },
+    {
+      "id": "b4j824t1wa",
+      "a": {
+        "kind": "junction",
+        "junction": "b4j824t1a"
+      },
+      "b": {
+        "kind": "junction",
         "junction": "b4j824"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "b5j808t2w",
@@ -7875,9 +8045,23 @@
       },
       "b": {
         "kind": "junction",
+        "junction": "b5j808t2a"
+      },
+      "points": [],
+      "color": "g7"
+    },
+    {
+      "id": "b5j808t2wa",
+      "a": {
+        "kind": "junction",
+        "junction": "b5j808t2a"
+      },
+      "b": {
+        "kind": "junction",
         "junction": "b5j808"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "b6j792t3w",
@@ -7887,9 +8071,23 @@
       },
       "b": {
         "kind": "junction",
+        "junction": "b6j792t3a"
+      },
+      "points": [],
+      "color": "g7"
+    },
+    {
+      "id": "b6j792t3wa",
+      "a": {
+        "kind": "junction",
+        "junction": "b6j792t3a"
+      },
+      "b": {
+        "kind": "junction",
         "junction": "b6j792"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     },
     {
       "id": "b7j776t4w",
@@ -7899,317 +8097,331 @@
       },
       "b": {
         "kind": "junction",
+        "junction": "b7j776t4a"
+      },
+      "points": [],
+      "color": "g7"
+    },
+    {
+      "id": "b7j776t4wa",
+      "a": {
+        "kind": "junction",
+        "junction": "b7j776t4a"
+      },
+      "b": {
+        "kind": "junction",
         "junction": "b7j776"
       },
-      "points": []
+      "points": [],
+      "color": "g7"
     }
   ],
   "junctions": [
     {
       "id": "b0j688",
       "pos": {
-        "x": 968,
+        "x": 1008,
         "y": 688
       }
     },
     {
       "id": "b0j848",
       "pos": {
-        "x": 968,
+        "x": 1008,
         "y": 832
       }
     },
     {
       "id": "b0j888",
       "pos": {
-        "x": 968,
+        "x": 1008,
         "y": 440
       }
     },
     {
       "id": "b0j1048",
       "pos": {
-        "x": 968,
+        "x": 1008,
         "y": 600
       }
     },
     {
       "id": "b0j1320",
       "pos": {
-        "x": 968,
-        "y": 872
+        "x": 1008,
+        "y": 880
       }
     },
     {
       "id": "b0j1984",
       "pos": {
-        "x": 968,
+        "x": 1008,
         "y": 1104
       }
     },
     {
       "id": "b1j672",
       "pos": {
-        "x": 984,
+        "x": 1024,
         "y": 672
       }
     },
     {
       "id": "b1j832",
       "pos": {
-        "x": 984,
+        "x": 1024,
         "y": 816
       }
     },
     {
       "id": "b1j872",
       "pos": {
-        "x": 984,
+        "x": 1024,
         "y": 424
       }
     },
     {
       "id": "b1j1032",
       "pos": {
-        "x": 984,
+        "x": 1024,
         "y": 584
       }
     },
     {
       "id": "b1j1304",
       "pos": {
-        "x": 984,
-        "y": 856
+        "x": 1024,
+        "y": 864
       }
     },
     {
       "id": "b1j1960",
       "pos": {
-        "x": 984,
+        "x": 1024,
         "y": 1080
       }
     },
     {
       "id": "b2j656",
       "pos": {
-        "x": 904,
+        "x": 944,
         "y": 656
       }
     },
     {
       "id": "b2j816",
       "pos": {
-        "x": 904,
+        "x": 944,
         "y": 800
       }
     },
     {
       "id": "b2j856",
       "pos": {
-        "x": 904,
+        "x": 944,
         "y": 408
       }
     },
     {
       "id": "b2j1016",
       "pos": {
-        "x": 904,
+        "x": 944,
         "y": 568
       }
     },
     {
       "id": "b2j1288",
       "pos": {
-        "x": 904,
-        "y": 840
+        "x": 944,
+        "y": 848
       }
     },
     {
       "id": "b2j1936",
       "pos": {
-        "x": 904,
+        "x": 944,
         "y": 1056
       }
     },
     {
       "id": "b3j640",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 640
       }
     },
     {
       "id": "b3j800",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 784
       }
     },
     {
       "id": "b3j840",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 392
       }
     },
     {
       "id": "b3j1000",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 552
       }
     },
     {
       "id": "b3j1272",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 824
       }
     },
     {
       "id": "b3j1912",
       "pos": {
-        "x": 936,
+        "x": 976,
         "y": 1032
       }
     },
     {
       "id": "b4j416",
       "pos": {
-        "x": 920,
+        "x": 960,
         "y": 416
       }
     },
     {
       "id": "b4j624",
       "pos": {
-        "x": 920,
+        "x": 960,
         "y": 624
       }
     },
     {
       "id": "b4j824",
       "pos": {
-        "x": 920,
+        "x": 960,
         "y": 376
       }
     },
     {
       "id": "b4j1256",
       "pos": {
-        "x": 920,
+        "x": 960,
         "y": 808
       }
     },
     {
       "id": "b4j1888",
       "pos": {
-        "x": 920,
+        "x": 960,
         "y": 1008
       }
     },
     {
       "id": "b5j400",
       "pos": {
-        "x": 872,
+        "x": 912,
         "y": 400
       }
     },
     {
       "id": "b5j608",
       "pos": {
-        "x": 872,
+        "x": 912,
         "y": 608
       }
     },
     {
       "id": "b5j808",
       "pos": {
-        "x": 872,
+        "x": 912,
         "y": 360
       }
     },
     {
       "id": "b5j1240",
       "pos": {
-        "x": 872,
+        "x": 912,
         "y": 792
       }
     },
     {
       "id": "b5j1864",
       "pos": {
-        "x": 872,
+        "x": 912,
         "y": 984
       }
     },
     {
       "id": "b6j384",
       "pos": {
-        "x": 888,
+        "x": 928,
         "y": 384
       }
     },
     {
       "id": "b6j592",
       "pos": {
-        "x": 888,
+        "x": 928,
         "y": 592
       }
     },
     {
       "id": "b6j792",
       "pos": {
-        "x": 888,
+        "x": 928,
         "y": 344
       }
     },
     {
       "id": "b6j1224",
       "pos": {
-        "x": 888,
+        "x": 928,
         "y": 776
       }
     },
     {
       "id": "b6j1840",
       "pos": {
-        "x": 888,
+        "x": 928,
         "y": 960
       }
     },
     {
       "id": "b7j368",
       "pos": {
-        "x": 952,
+        "x": 992,
         "y": 368
       }
     },
     {
       "id": "b7j576",
       "pos": {
-        "x": 952,
+        "x": 992,
         "y": 576
       }
     },
     {
       "id": "b7j776",
       "pos": {
-        "x": 952,
+        "x": 992,
         "y": 328
       }
     },
     {
       "id": "b7j1208",
       "pos": {
-        "x": 952,
-        "y": 760
+        "x": 992,
+        "y": 768
       }
     },
     {
       "id": "b7j1816",
       "pos": {
-        "x": 952,
+        "x": 992,
         "y": 936
       }
     },
@@ -8384,197 +8596,225 @@
     {
       "id": "qa0j872",
       "pos": {
-        "x": 1328,
+        "x": 1392,
         "y": 424
       }
     },
     {
       "id": "qa0j984",
       "pos": {
-        "x": 1328,
+        "x": 1392,
         "y": 536
       }
     },
     {
       "id": "qa0j1048",
       "pos": {
-        "x": 1328,
+        "x": 1392,
         "y": 600
       }
     },
     {
       "id": "qa1j856",
       "pos": {
-        "x": 1344,
+        "x": 1408,
         "y": 408
       }
     },
     {
       "id": "qa1j960",
       "pos": {
-        "x": 1344,
+        "x": 1408,
         "y": 512
       }
     },
     {
       "id": "qa1j1032",
       "pos": {
-        "x": 1344,
+        "x": 1408,
         "y": 584
       }
     },
     {
       "id": "qa2j840",
       "pos": {
-        "x": 1280,
+        "x": 1344,
         "y": 392
       }
     },
     {
       "id": "qa2j936",
       "pos": {
-        "x": 1280,
+        "x": 1344,
         "y": 488
       }
     },
     {
       "id": "qa2j1016",
       "pos": {
-        "x": 1280,
+        "x": 1344,
         "y": 568
       }
     },
     {
       "id": "qa3j824",
       "pos": {
-        "x": 1248,
+        "x": 1312,
         "y": 376
       }
     },
     {
       "id": "qa3j912",
       "pos": {
-        "x": 1248,
+        "x": 1312,
         "y": 464
       }
     },
     {
       "id": "qa3j1000",
       "pos": {
-        "x": 1248,
+        "x": 1312,
         "y": 552
       }
     },
     {
       "id": "qa4j632",
       "pos": {
-        "x": 1232,
+        "x": 1296,
         "y": 184
       }
     },
     {
       "id": "qa4j808",
       "pos": {
-        "x": 1232,
+        "x": 1296,
         "y": 360
       }
     },
     {
       "id": "qa4j888",
       "pos": {
-        "x": 1232,
+        "x": 1296,
         "y": 440
       }
     },
     {
       "id": "qa5j648",
       "pos": {
-        "x": 1264,
+        "x": 1328,
         "y": 200
       }
     },
     {
       "id": "qa5j792",
       "pos": {
-        "x": 1264,
+        "x": 1328,
         "y": 344
       }
     },
     {
       "id": "qa5j864",
       "pos": {
-        "x": 1264,
+        "x": 1328,
         "y": 416
       }
     },
     {
       "id": "qa6j664",
       "pos": {
-        "x": 1296,
+        "x": 1360,
         "y": 216
       }
     },
     {
       "id": "qa6j776",
       "pos": {
-        "x": 1296,
+        "x": 1360,
         "y": 328
       }
     },
     {
       "id": "qa6j840",
       "pos": {
-        "x": 1296,
+        "x": 1360,
         "y": 392
       }
     },
     {
       "id": "qa7j680",
       "pos": {
-        "x": 1312,
+        "x": 1376,
         "y": 232
       }
     },
     {
       "id": "qa7j760",
       "pos": {
-        "x": 1312,
+        "x": 1376,
         "y": 312
       }
     },
     {
       "id": "qa7j816",
       "pos": {
-        "x": 1312,
+        "x": 1376,
         "y": 368
       }
     },
     {
       "id": "b4j824t1",
       "pos": {
-        "x": 920,
-        "y": 192
+        "x": 960,
+        "y": 160
       }
     },
     {
       "id": "b5j808t2",
       "pos": {
-        "x": 872,
-        "y": 176
+        "x": 912,
+        "y": 144
       }
     },
     {
       "id": "b6j792t3",
       "pos": {
-        "x": 888,
-        "y": 160
+        "x": 928,
+        "y": 128
       }
     },
     {
       "id": "b7j776t4",
       "pos": {
-        "x": 952,
-        "y": 144
+        "x": 992,
+        "y": 112
+      }
+    },
+    {
+      "id": "b4j824t1a",
+      "pos": {
+        "x": 960,
+        "y": 168
+      }
+    },
+    {
+      "id": "b5j808t2a",
+      "pos": {
+        "x": 912,
+        "y": 152
+      }
+    },
+    {
+      "id": "b6j792t3a",
+      "pos": {
+        "x": 928,
+        "y": 136
+      }
+    },
+    {
+      "id": "b7j776t4a",
+      "pos": {
+        "x": 992,
+        "y": 120
       }
     }
   ],

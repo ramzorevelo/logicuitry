@@ -198,6 +198,23 @@ export interface Group {
   color?: PaletteSlot;
   /** Name drawn as a solid tab in the frame colour; needs `color`. */
   tab?: boolean;
+  /** Set on a group generated from a state machine, so the board can be updated from it. */
+  fsm?: FsmLink;
+}
+
+export interface FsmLink {
+  machineId: string;
+  /** As last generated; the live name comes from the machine when it is found. */
+  machineName: string;
+  /** `machineHash` of the machine this group was generated from. */
+  hash: string;
+  options: FsmGenOptions;
+}
+
+export interface FsmGenOptions {
+  build: 'gates' | 'dip';
+  logic: 'sop' | 'nand' | 'nor';
+  clock: 'source' | 'button';
 }
 
 export interface ChipAppearance {
@@ -236,9 +253,26 @@ export interface TimingSetting {
 export const RUN_SPEEDS = [25_000, 1_000_000, 100_000_000, 10_000_000_000, 1_000_000_000_000];
 export const DEFAULT_RUN_SPEED = RUN_SPEEDS[0]!;
 
+export interface StateMachineState {
+  name: string;
+  /** Unsigned, bits[0] is its MSB. */
+  code: number;
+}
+
+/** Names the codes a set of flip-flop outputs take; the circuit stays the source of truth. */
+export interface StateMachine {
+  id: string;
+  name: string;
+  /** Hierarchical Q net paths (`path[i]` for one bit of a wide net), MSB first. */
+  bits: string[];
+  states: StateMachineState[];
+  /** Name of the state taken while reset is asserted. */
+  reset?: string | undefined;
+}
+
 export interface Board extends Circuit {
   format: 'lcir.board';
-  formatVersion: 16;
+  formatVersion: 17;
   id: string;
   name: string;
   /** Hierarchical net paths pinned to the waveform view. */
@@ -254,6 +288,8 @@ export interface Board extends Circuit {
   chips?: ChipDef[];
   /** Package part per gate shape, keyed `<gateKind>:<inputs>` (e.g. `and:2`), valued by part id (`74LS08`). */
   partChoices?: Record<string, string>;
+  /** Absent means none; undefined is allowed (exactOptionalPropertyTypes) so an optional value can be assigned straight through. */
+  stateMachines?: StateMachine[] | undefined;
 }
 
 /** A row of 0/1 inputs then 0/1 outputs, in column order; a null output is don't care. */
@@ -305,18 +341,23 @@ export interface BoardSequence {
   hideExpected: boolean;
 }
 
-export type LessonStepKind = 'narrate' | 'predict' | 'widget';
+/** An `answer` step always directly follows its `predict` step: the reveal is a step. */
+export type LessonStepKind = 'narrate' | 'predict' | 'answer' | 'widget';
 export type LessonDockTab = 'waveform' | 'analyze' | 'checks' | 'sequence';
 
 export type LessonAction =
   /** `set` is the row's input values when the lesson was written; absent on a migrated v1 row. */
-  | { kind: 'row'; index: number; set?: number[]; when: 'open' | 'reveal' }
+  | { kind: 'row'; index: number; set?: number[] }
+  /** Top-level toggle, button or SPDT values by component id; a button or SPDT reads bit 0. */
+  | { kind: 'inputs'; set: Record<string, number> }
   | { kind: 'power'; on: boolean }
   | { kind: 'timing'; mode: TimingMode }
   | { kind: 'highlight'; components: string[] }
   | { kind: 'tab'; tab: LessonDockTab }
-  /** One rise and fall of a top-level clock part, then settled; `when` as on a row. */
-  | { kind: 'pulse'; clock: string; when: 'open' | 'reveal' };
+  /** One rise and fall of a top-level clock part, then settled. */
+  | { kind: 'pulse'; clock: string }
+  /** `n` Gate step presses; input changes earlier in the step stay pending for them. */
+  | { kind: 'gate'; n: number };
 
 export interface LessonChoice {
   text: string;
@@ -344,12 +385,11 @@ export type LessonAnnotation =
 
 export interface LessonStep {
   kind: LessonStepKind;
-  /** Markdown subset; the question on a predict step. */
+  /** Markdown subset; the question on a predict step, the explanation on an answer step. */
   prose: string;
   actions: LessonAction[];
+  /** Predict only; its answer step shows them with the right one marked. */
   choices?: LessonChoice[];
-  /** Markdown shown on reveal. */
-  answer?: string;
   widget?: { id: string; params?: Record<string, unknown> };
   /** Speaker notes: the author's only, never shown to viewers. */
   notes?: string;
@@ -365,7 +405,7 @@ export interface LessonStep {
 
 export interface Lesson {
   format: 'lcir.lesson';
-  formatVersion: 5;
+  formatVersion: 6;
   id: string;
   title: string;
   workbench: 'numbers' | 'gates' | 'circuit' | 'devicelab';

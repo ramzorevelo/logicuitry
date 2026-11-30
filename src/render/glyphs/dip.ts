@@ -22,8 +22,9 @@ const STUB = 2; // * G
 const ROW_PITCH = 2; // * G
 const NOTCH_R = 0.75; // * G
 /** Clear lane down the middle for the part number, as a fraction of its font
- *  size: a rotated line costs its cap height in width, not its length. */
-const NAME_LANE = 0.8;
+ *  size: a rotated line costs its cap height in width, not its length. Not
+ *  0.8: that is the cap height alone, so a name filling its column touched it. */
+const NAME_LANE = 1.2;
 /** One body width per row spacing, as real DIPs are: a part's pin names are
  *  fitted to the body, never the body to its longest name. */
 const BODY_W = 9; // * G, 300 mil

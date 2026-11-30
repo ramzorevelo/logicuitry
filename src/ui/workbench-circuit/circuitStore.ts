@@ -1,4 +1,6 @@
-import { create } from 'zustand';
+import { trail } from '../report/trail';
+import { create, type StateCreator, type StoreApi } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 import type {
   Board,
   BoardSequence,
@@ -9,6 +11,7 @@ import type {
   Circuit,
   Component,
   ComponentKind,
+  FsmGenOptions,
   Group,
   Junction,
   PaletteSlot,
@@ -23,6 +26,7 @@ import { DEFAULT_RUN_SPEED } from '../../core/model/types';
 import {
   compile,
   CompileError,
+  componentPaths,
   type CompiledCircuit,
   type StaleContentsKey,
 } from '../../core/model/compile';
@@ -81,15 +85,28 @@ import {
 import { builtinChipLibrary, isBuiltinChipDef, isBuiltinChipId } from '../../core/parts/packages';
 import { idealDelay, datasheetDelay } from '../../core/sim/delay';
 import * as bv from '../../core/value/busValue';
-import { busSignalState, type SignalState } from '../../render/theme';
+import { busSignalState, type SignalState, type Theme } from '../../render/theme';
+import { resolveComponentPins } from '../../render/glyphs/symbol';
+import type { Machine } from '../../core/fsm/types';
+import {
+  addedGroup,
+  generatedPrefix,
+  updateFromMachine,
+  withStateRecord,
+  type Generated,
+  type UpdateReport,
+} from './fsmBoard';
 import {
   History,
   applyToCircuit,
   diffCircuits,
   type ApplyFn,
   type ChallengeHolder,
+  type Command,
   type SequenceHolder,
+  type StateMachinesHolder,
 } from './history';
+import { reconcileStateMachines } from '../../core/model/stateMachine';
 import { paramLiveness } from './paramLiveness';
 import { withPartChoice } from './partsView';
 import type { WireEnd } from '../../core/model/types';
@@ -119,7 +136,7 @@ import {
   ownNetTerminalIds,
   type NetConflict,
 } from './labelSync';
-import type { PinRef } from '../../core/gates/netGraph';
+import { connectedPins, type PinRef } from '../../core/gates/netGraph';
 
 /** labelSync's per-net NetConflict plus a display heading, so a dialog with
  *  several rows (Task 6/7) can tell them apart -- the derived output-pin
@@ -291,51 +308,183 @@ export type ComponentPins = (
   component: Component,
 ) => readonly { name: string; pos: Point; width: number; dir: PinDir; threeState?: boolean }[];
 
+/** Whether a wire may join the board: the caller's multi-driver and label rules. */
+export type MayWire = (draft: Circuit, wire: Wire) => boolean;
+
+type PlacedPin = ReturnType<ComponentPins>[number];
+
+const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+
+const sameWireEnd = (x: WireEnd, y: WireEnd): boolean =>
+  x.kind === 'pin' && y.kind === 'pin'
+    ? x.component === y.component && x.pin === y.pin
+    : x.kind === 'junction' && y.kind === 'junction' && x.junction === y.junction;
+
+const contactKey = (moved: PinRef, other: PinRef) =>
+  `${moved.component}.${moved.pin}|${other.component}.${other.pin}`;
+
+/** Pins of each component, computed once per edit body. */
+const pinCache = (draft: Circuit, pinsOf: ComponentPins) => {
+  const byId = new Map<string, readonly PlacedPin[]>();
+  return (id: string): readonly PlacedPin[] => {
+    let pins = byId.get(id);
+    if (!pins) {
+      const c = draft.components.find((x) => x.id === id);
+      pins = c ? pinsOf(c) : [];
+      byId.set(id, pins);
+    }
+    return pins;
+  };
+};
+
+/** Two coincident pins that may be wired: same width, not two drivers. */
+const mayTouch = (a: PlacedPin, b: PlacedPin) => a.width === b.width && mayShareNet(a, b);
+
+/**
+ * Wires that a moved part now sits in series with, in the driving direction:
+ * the wire's driver end lands on the part's input and its input end on the
+ * part's output. Left in place, such a wire runs hidden under the body and
+ * keeps driving the far pin directly, so the part looks inserted but is
+ * bypassed. Each maps to the two contacts that replace it.
+ */
+const bypassedWires = (
+  draft: Circuit,
+  moved: ReadonlySet<string>,
+  pinsFor: (id: string) => readonly PlacedPin[],
+): Map<string, [string, string]> => {
+  const out = new Map<string, [string, string]>();
+  const movedIds = draft.components.filter((c) => moved.has(c.id)).map((c) => c.id);
+  for (const w of draft.wires) {
+    if (w.a.kind !== 'pin' || w.b.kind !== 'pin') continue;
+    if (moved.has(w.a.component) || moved.has(w.b.component)) continue;
+    const ends = [w.a, w.b].map((e) => ({
+      ref: e,
+      pin: pinsFor(e.component).find((p) => p.name === e.pin),
+    }));
+    const driver = ends.find((e) => e.pin && isOutputSlot(e.pin.dir));
+    const sink = ends.find((e) => e !== driver && e.pin?.dir === 'in');
+    if (!driver?.pin || !sink?.pin) continue;
+    const driverPin = driver.pin;
+    const sinkPin = sink.pin;
+    for (const id of movedIds) {
+      const pins = pinsFor(id);
+      const input = pins.find((p) => p.dir === 'in' && samePoint(p.pos, driverPin.pos));
+      const output = pins.find((p) => p.dir === 'out' && samePoint(p.pos, sinkPin.pos));
+      if (!input || !output || !mayTouch(input, driverPin) || !mayTouch(output, sinkPin)) continue;
+      out.set(w.id, [
+        contactKey({ component: id, pin: input.name }, driver.ref),
+        contactKey({ component: id, pin: output.name }, sink.ref),
+      ]);
+      break;
+    }
+  }
+  return out;
+};
+
 /** Parts dropped pin-on-pin are wired where they touch, so landing an LED on a
- *  gate's output connects it. Wire ends are pin references, so dragging the
- *  parts apart later leaves a real routed wire. Anything the rule refuses is
- *  simply left unconnected. */
+ *  gate's output connects it. The wire has zero length while the pins
+ *  coincide; its ends are pin references, so dragging the parts apart later
+ *  leaves a real routed wire. A contact `mayWire` refuses (a second driver, a
+ *  label conflict) is left unconnected. */
 const connectAbutting = (
   draft: Circuit,
   moved: ReadonlySet<string>,
   pinsOf: ComponentPins,
   newWireId: () => string,
+  mayWire: MayWire,
 ): void => {
-  const wired = new Set<string>();
-  for (const w of draft.wires)
-    for (const end of [w.a, w.b]) if (end.kind === 'pin') wired.add(`${end.component} ${end.pin}`);
-  // An output may fan out further, but a second driver on an input is the
-  // conflict multiDriverConflict exists to report, so never create one.
-  const spoken = (id: string, pin: string, dir: PinDir) =>
-    dir === 'in' && wired.has(`${id} ${pin}`);
-  const others = draft.components.filter((c) => !moved.has(c.id));
+  const original = draft.wires;
+  const pinsFor = pinCache(draft, pinsOf);
+  const atPoint = new Map<string, { id: string; pin: PlacedPin }[]>();
   for (const c of draft.components) {
-    if (!moved.has(c.id)) continue;
-    for (const mine of pinsOf(c)) {
-      if (spoken(c.id, mine.name, mine.dir)) continue;
-      for (const other of others) {
-        const hit = pinsOf(other).find(
-          (p) =>
-            p.pos.x === mine.pos.x &&
-            p.pos.y === mine.pos.y &&
-            p.width === mine.width &&
-            mayShareNet(p, mine) &&
-            !spoken(other.id, p.name, p.dir),
-        );
-        if (!hit) continue;
-        draft.wires.push({
-          id: newWireId(),
-          a: { kind: 'pin', component: c.id, pin: mine.name },
-          b: { kind: 'pin', component: other.id, pin: hit.name },
-          points: [],
-        });
-        wired.add(`${c.id} ${mine.name}`);
-        wired.add(`${other.id} ${hit.name}`);
-        break;
-      }
+    if (moved.has(c.id)) continue;
+    for (const pin of pinsFor(c.id)) {
+      const key = `${pin.pos.x},${pin.pos.y}`;
+      const list = atPoint.get(key);
+      if (list) list.push({ id: c.id, pin });
+      else atPoint.set(key, [{ id: c.id, pin }]);
     }
   }
+  const joined = (a: PinRef, b: PinRef) =>
+    connectedPins(draft, a).some((p) => p.component === b.component && p.pin === b.pin);
+  /** The contacts in place afterwards, made now or already joined. */
+  const connect = (drop: ReadonlySet<string>): Set<string> => {
+    draft.wires = original.filter((w) => !drop.has(w.id));
+    const made = new Set<string>();
+    for (const c of draft.components) {
+      if (!moved.has(c.id)) continue;
+      for (const mine of pinsFor(c.id)) {
+        const mineRef = { component: c.id, pin: mine.name };
+        for (const other of atPoint.get(`${mine.pos.x},${mine.pos.y}`) ?? []) {
+          if (!mayTouch(other.pin, mine)) continue;
+          const otherRef = { component: other.id, pin: other.pin.name };
+          if (joined(mineRef, otherRef)) {
+            made.add(contactKey(mineRef, otherRef));
+            break;
+          }
+          const wire: Wire = {
+            id: newWireId(),
+            a: { kind: 'pin', ...mineRef },
+            b: { kind: 'pin', ...otherRef },
+            points: [],
+          };
+          if (!mayWire(draft, wire)) continue;
+          draft.wires.push(wire);
+          made.add(contactKey(mineRef, otherRef));
+          break;
+        }
+      }
+    }
+    return made;
+  };
+  // A cut stands only when both its replacement contacts were made, or the far
+  // pin would lose its driver; dropping a cut can change other contacts, so settle.
+  let cuts = bypassedWires(draft, moved, pinsFor);
+  for (;;) {
+    const made = connect(new Set(cuts.keys()));
+    const kept = new Map([...cuts].filter(([, [a, b]]) => made.has(a) && made.has(b)));
+    if (kept.size === cuts.size) return;
+    cuts = kept;
+  }
 };
+
+/** A translate of `sel` by (dx, dy) as an edit body: wires with an end on a
+ *  moved part stretch, and pins landing on pins are wired when `pinsOf` is given. */
+const moveDraft =
+  (
+    sel: ReadonlySet<string>,
+    dx: number,
+    dy: number,
+    resolveEnd?: ResolveWireEnd,
+    pinsOf?: ComponentPins,
+    mayWire: MayWire = () => true,
+  ) =>
+  (d: Circuit): void => {
+    // Old end positions come off the live store, not the draft: resolveEnd
+    // reads geometry the pure draft doesn't have.
+    if (resolveEnd) {
+      for (const w of d.wires) {
+        const aMoved =
+          (w.a.kind === 'pin' && sel.has(w.a.component)) ||
+          (w.a.kind === 'junction' && sel.has(w.a.junction));
+        const bMoved =
+          (w.b.kind === 'pin' && sel.has(w.b.component)) ||
+          (w.b.kind === 'junction' && sel.has(w.b.junction));
+        if (!aMoved && !bMoved) continue;
+        const aOld = resolveEnd(w.a);
+        const bOld = resolveEnd(w.b);
+        if (!aOld || !bOld) continue;
+        w.points = stretchWirePoints(w.points, aOld, bOld, aMoved, bMoved, { x: dx, y: dy });
+      }
+    }
+    d.components = d.components.map((c) =>
+      sel.has(c.id) ? { ...c, pos: { x: c.pos.x + dx, y: c.pos.y + dy } } : c,
+    );
+    d.junctions = d.junctions.map((j) =>
+      sel.has(j.id) ? { ...j, pos: { x: j.pos.x + dx, y: j.pos.y + dy } } : j,
+    );
+    if (pinsOf) connectAbutting(d, sel, pinsOf, () => genId('w'), mayWire);
+  };
 
 const snapPoint = (p: Point, g: number): Point => ({
   x: Math.round(p.x / g) * g,
@@ -349,7 +498,7 @@ const snapPoint = (p: Point, g: number): Point => ({
 export function starterBoard(): Board {
   return {
     format: 'lcir.board',
-    formatVersion: 16,
+    formatVersion: 17,
     id: 'scratch',
     name: 'Untitled board',
     components: [
@@ -522,7 +671,7 @@ interface CircuitState {
      *  (groupHit's groupContaining) since rects are geometry the store has no
      *  theme to compute. Dropping a part inside a border joins that group. */
     group?: string,
-  ) => void;
+  ) => string | undefined;
   /** Insert-on-wire: splices a 1-in/1-out primitive into a hit wire. When
    *  `componentId` is given, that EXISTING component is moved to `pos` and
    *  spliced in place (its own kind/rot/mirror/params/label are kept, `kind`/
@@ -595,6 +744,14 @@ interface CircuitState {
     resolveEnd?: ResolveWireEnd,
     pinsOf?: ComponentPins,
   ) => void;
+  /** Arrow-key nudge: moveSelection, but consecutive nudges of one selection
+   *  fold into a single undo step. */
+  nudgeSelection: (
+    dx: number,
+    dy: number,
+    resolveEnd?: ResolveWireEnd,
+    pinsOf?: ComponentPins,
+  ) => void;
   /** Alt+drag: moves the selection, cutting touched wires to free ends. */
   moveSelectionDetached: (
     dx: number,
@@ -607,6 +764,21 @@ interface CircuitState {
    *  the board as its own group, one undo step. Returns the new group's id, or
    *  null when nothing was committed (off the board tab, powered, bubble mode). */
   commitSynthesis: (slice: Circuit, groupName: string) => string | null;
+  /** Update from diagram: the linked group rebuilt from `machine` as one undo step, the link's
+   *  hash with it, so an undo brings back the old parts and the out-of-date strip together.
+   *  Refused off the board tab, powered, or in bubble mode, like a build. */
+  updateFsmGroup: (
+    groupId: string,
+    machine: Machine,
+    theme: Theme,
+  ) => Generated<{ report: UpdateReport }>;
+  /** Generate's "This board": the machine as a new linked group beside the board's content, one
+   *  undo step, its parts selected. Refused as Update is. */
+  addFsmGroup: (
+    machine: Machine,
+    options: FsmGenOptions,
+    theme: Theme,
+  ) => Generated<{ groupId: string }>;
   /** `R`: rotates each item individually about its OWN centre (caller-resolved
    *  bounds, same contract as `applyGroupRotate` -- the store never reaches
    *  for a theme). Shift+R (`applyGroupRotate`) rotates the selection as one
@@ -755,6 +927,8 @@ interface CircuitState {
   gateStatus: (prefix?: string) => string | null;
   /** What the last gate step draws, while it is still the sim's latest move. */
   gateOverlay: (prefix?: string) => GateOverlay | undefined;
+  /** Switches, buttons and SPDTs flipped while paused whose change has not settled yet. */
+  flippedPending: (prefix?: string) => ReadonlySet<string> | undefined;
   toggleRun: () => void;
   pump: (ps: number) => void;
   toggleInput: (componentId: string, bit?: number, prefix?: string) => void;
@@ -772,6 +946,8 @@ interface CircuitState {
   /** Raw per-bit value (v/x/z), for glyphs that render more than an
    *  aggregate state (e.g. the DIP-bank switch). */
   pinRawValue: (componentId: string, pinName: string, prefix?: string) => bv.BusValue | undefined;
+  /** The board tab's signals now, copied; null while unpowered. */
+  frozenSignals: () => FrozenSignals | null;
   simTimePs: () => number | null;
 
   // --- Waveform panel / scrub-replay (M6). `replayTimePs`/`hoverTrackPath`
@@ -795,6 +971,11 @@ interface CircuitState {
   stepSequence: (delta: 1 | -1) => boolean;
   /** One rise and fall of a top-level clock on the paused sim, then settled; a lesson's pulse. */
   pulseClockOnce: (clockId: string) => ClockPulseResult;
+  /**
+   * A lesson's Set inputs on the live sim, by top-level component id. Returns the ids it could
+   * not drive, or null while unpowered. Pending unless `settleNow`, as a row.
+   */
+  applyLessonInputs: (set: Readonly<Record<string, number>>, settleNow: boolean) => string[] | null;
   /** One undoable edit of the board's sequence; undefined removes it. */
   editSequence: (label: string, fn: (seq: BoardSequence) => BoardSequence | undefined) => void;
   /** Writes or, with undefined, removes the board's challenge as one undo step. */
@@ -827,6 +1008,8 @@ interface CircuitState {
   setHoverTrack: (path: string | null) => void;
   /** Live trace snapshot for the panel; null while unpowered. */
   simTrace: () => { compiled: CompiledCircuit; records: NetChangeRecord[] } | null;
+  /** The running compile, without simTrace's copy of the records; null while unpowered. */
+  simCompiled: () => CompiledCircuit | null;
   /** Nets two enabled drivers fight over right now; null while unpowered. */
   simFights: () => { compiled: CompiledCircuit; nets: number[] } | null;
   /** Bumped by a Checks row click: the canvas pans these into view, zoom kept. */
@@ -910,31 +1093,11 @@ interface CircuitState {
   ) => void;
 }
 
-// One History per open tab, so undo in a def's internals never touches the
-// board's stack (and vice versa).
-const historyByTab = new Map<string, History>();
-const historyFor = (id: string): History => {
-  let h = historyByTab.get(id);
-  if (!h) {
-    h = new History();
-    historyByTab.set(id, h);
-  }
-  return h;
-};
-let sim: SimState | null = null;
-
 /** A run of gate steps on one sim, current only while nothing else has moved it since. */
 interface GateRunRecord extends GateRun {
   owner: SimState;
   traceLength: number;
 }
-let gateRun: GateRunRecord | null = null;
-let gateOverlayCache: {
-  run: GateRunRecord;
-  circuit: Circuit;
-  prefix: string;
-  overlay: GateOverlay;
-} | null = null;
 
 /** Most presses one Settle takes before a loop that never settles goes to the kernel's own budget. */
 const SETTLE_PRESS_LIMIT = 1000;
@@ -949,7 +1112,6 @@ interface SequenceRun {
   /** The clock fall already acted on; a fall at or before it never fires again. */
   handledFallPs: number;
 }
-let sequenceRun: SequenceRun | null = null;
 
 /**
  * What a lesson's clock pulse did. `off`, `running` and `missing` leave the board as it was;
@@ -957,17 +1119,40 @@ let sequenceRun: SequenceRun | null = null;
  */
 export type ClockPulseResult = 'ok' | 'off' | 'running' | 'missing' | 'stuck' | 'loop';
 
+/** The board's signals as they were at one moment, for a picture drawn after the sim moved on. */
+export interface FrozenSignals {
+  pinSignal: (componentId: string, pinName: string) => SignalState | undefined;
+  pinRawValue: (componentId: string, pinName: string) => bv.BusValue | undefined;
+  throwOf: (componentId: string) => Throw | undefined;
+  heldOf: (componentId: string) => boolean | undefined;
+}
+
 export interface SequenceRunView {
   cursor: number;
   results: readonly (boolean | null)[];
   pending: number | null;
 }
-// Replay index over the trace at scrub start; dropped when replay exits (any
-// sim-advancing action) so it can never serve stale values.
-let replayIdx: ReplayIndex | null = null;
 
 const delayFor = (t: TimingSetting) =>
   t.mode === 'datasheet' ? datasheetDelay(t.datasheet, t.vendor) : idealDelay;
+
+/** A typed net label name as the board stores it. NFKC folds fullwidth input
+ *  (a phone IME types `ＣＬＫ２`) onto the ASCII name it looks like, so the
+ *  two join one net. Applied on rename only: saved boards load verbatim. */
+export function netLabelName(typed: string): string {
+  return typed.normalize('NFKC').trim();
+}
+
+/** The net label Rename acts on: the selection when it is exactly one net label. */
+export function soleSelectedNetLabel(
+  circuit: Circuit,
+  selection: ReadonlySet<string>,
+): Component | undefined {
+  if (selection.size !== 1) return undefined;
+  const [id] = selection;
+  const comp = circuit.components.find((c) => c.id === id);
+  return comp?.kind === 'netlabel' ? comp : undefined;
+}
 
 /** Ids among `incoming` that take a built-in part's place for the first time. */
 function shadowedBuiltins(lib: ChipLibrary, incoming: readonly ChipDef[]): string[] {
@@ -1108,7 +1293,12 @@ export type SimEffect = 'none' | 'live' | 'topology';
 const GEOMETRY_KEYS = new Set(['pos', 'rot', 'mirror', 'nameOffset']);
 
 export function simEffectOfItem(item: import('./history').PickedItem): SimEffect {
-  if (item.kind === 'checks' || item.kind === 'sequence' || item.kind === 'challenge')
+  if (
+    item.kind === 'checks' ||
+    item.kind === 'sequence' ||
+    item.kind === 'challenge' ||
+    item.kind === 'stateMachines'
+  )
     return 'none';
   if (isPureMoveItem(item)) return 'none';
   if (item.kind === 'group' && item.before && item.after) {
@@ -1157,38 +1347,107 @@ function isPureMoveItem(item: import('./history').PickedItem): boolean {
   );
 }
 
-/** Switch/button positions captured at the last power-off, so the next power-on
- *  can restore them when the pref asks. Deliberately outside the store: it is
- *  not board content, nothing should undo it, and no file should carry it. */
-const heldSwitchState = new Map<string, unknown>();
-/** A lesson's timing restart keeps the switches whatever the pref says: a step
- *  only changes what it names. Consumed by the next power-on. */
-let restoreSwitchesOnce = false;
 const HELD_KINDS = new Set(['toggle', 'button', 'spdt']);
 
-/** RAM cells a powered edit dropped the sim on, by `componentId`, restored at
- *  the next power-on whatever the switch pref says. Unlike switch positions
- *  they survive later unpowered edits: an unrelated rewire must not cost the
- *  program the circuit just wrote. */
-const heldRamCells = new Map<
-  string,
-  { width: number; addressBits: number; cells: readonly bv.BusValue[] }
->();
+/** The store's body. Sim state lives in this closure, not the module, so each store made from
+ *  it (the app's, or a hidden one replaying lesson steps) owns its own sim. */
+const circuitStoreInit: StateCreator<CircuitState> = (set, get) => {
+  // One History per open tab, so undo in a def's internals never touches the
+  // board's stack (and vice versa).
+  const historyByTab = new Map<string, History>();
+  const historyFor = (id: string): History => {
+    let h = historyByTab.get(id);
+    if (!h) {
+      h = new History();
+      historyByTab.set(id, h);
+    }
+    return h;
+  };
+  // Undo and redo rebuild the board, yet the document's clean mark compares boards by
+  // identity: landing back on a step hands back the board last current there when nothing
+  // differs. One compare per undo or redo, never per sim frame.
+  const boardAtStep = new WeakMap<object, Board>();
+  const boardStepKey = (): object => {
+    const h = historyFor('board');
+    return h.newest ?? h;
+  };
+  const noteBoardStep = () => boardAtStep.set(boardStepKey(), get().board);
+  const boardAfterStepChange = (next: Board): Board => {
+    const seen = boardAtStep.get(boardStepKey());
+    return seen && JSON.stringify(seen) === JSON.stringify(next) ? seen : next;
+  };
+  let sim: SimState | null = null;
+  let gateRun: GateRunRecord | null = null;
+  let gateOverlayCache: {
+    run: GateRunRecord;
+    circuit: Circuit;
+    prefix: string;
+    overlay: GateOverlay;
+  } | null = null;
+  let sequenceRun: SequenceRun | null = null;
+  /** Keyed by circuit prefix; tied to the sim it was flipped on, so power and load drop it. */
+  let flipped: { owner: SimState; byPrefix: Map<string, ReadonlySet<string>> } | null = null;
+  /** The step a run of arrow nudges folds into. Keyed on the selection Set's
+   *  identity and on the step still being newest, so a selection change or any
+   *  other edit ends the run; undo and redo end it too. */
+  let nudgeRun: {
+    tabId: string;
+    selection: Set<string>;
+    step: Command;
+    abutWires: readonly string[];
+    bypassed: readonly Wire[];
+    /** Power at the run's start: a run never spans a power change, so its
+     *  give-backs (a topology edit) never land on a running board. */
+    powered: boolean;
+  } | null = null;
+  // Replay index over the trace at scrub start; dropped when replay exits (any
+  // sim-advancing action) so it can never serve stale values.
+  let replayIdx: ReplayIndex | null = null;
+  /** Switch/button positions captured at the last power-off, so the next power-on
+   *  can restore them when the pref asks. Deliberately outside the store state: it
+   *  is not board content, nothing should undo it, and no file should carry it. */
+  const heldSwitchState = new Map<string, unknown>();
+  /** A lesson's timing restart keeps the switches whatever the pref says: a step
+   *  only changes what it names. Consumed by the next power-on. */
+  let restoreSwitchesOnce = false;
+  /** RAM cells a powered edit dropped the sim on, by `componentId`, restored at
+   *  the next power-on whatever the switch pref says. Unlike switch positions
+   *  they survive later unpowered edits: an unrelated rewire must not cost the
+   *  program the circuit just wrote. */
+  const heldRamCells = new Map<
+    string,
+    { width: number; addressBits: number; cells: readonly bv.BusValue[] }
+  >();
 
-let liveRamList: { compiled: CompiledCircuit; rams: RamEntry[] } | null = null;
+  let liveRamList: { compiled: CompiledCircuit; rams: RamEntry[] } | null = null;
 
-/** listRams over the unpowered board, keyed on the inputs it was built from. */
-let ramListCache: {
-  board: Board;
-  chipLib: ChipLibrary;
-  result: { rams: RamEntry[] } | { error: string };
-} | null = null;
+  // Pin reads run per wire per frame, so the path map is kept until the circuit changes.
+  let pathCache: { circuit: Circuit; prefix: string; paths: Map<string, string> } | null = null;
+  const compiledPathOf = (circuit: Circuit, prefix: string, componentId: string) => {
+    if (pathCache?.circuit !== circuit || pathCache.prefix !== prefix)
+      pathCache = { circuit, prefix, paths: componentPaths(circuit, prefix) };
+    return pathCache.paths.get(componentId);
+  };
+  /** A pin's net, addressed the way compile named its component (group included). */
+  const circuitPinNet = (
+    compiled: CompiledCircuit,
+    circuit: Circuit,
+    comp: Component,
+    pinName: string,
+    prefix: string,
+  ) => pinNet(compiled, comp, pinName, prefix, compiledPathOf(circuit, prefix, comp.id));
 
-/** Stale `contents` keys last shown, so a recompile of the same board does not
- *  repeat the notice; only a change in the set shows it again. */
-let shownStaleContents = '';
+  /** listRams over the unpowered board, keyed on the inputs it was built from. */
+  let ramListCache: {
+    board: Board;
+    chipLib: ChipLibrary;
+    result: { rams: RamEntry[] } | { error: string };
+  } | null = null;
 
-export const useCircuitStore = create<CircuitState>((set, get) => {
+  /** Stale `contents` keys last shown, so a recompile of the same board does not
+   *  repeat the notice; only a change in the set shows it again. */
+  let shownStaleContents = '';
+
   const activeTab = (): Tab => {
     const s = get();
     return s.tabs.find((t) => t.id === s.activeTabId) ?? s.tabs[0]!;
@@ -1258,16 +1517,18 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
   // Same state shapes a click writes; a button or SPDT already in place is left
   // alone so a repeat does not restart its bounce.
-  const writeRowInputs = (seq: BoardSequence, index: number) => {
+  const writeInputValues = (entries: readonly (readonly [string, number])[]): string[] => {
     const live = sim;
-    const row = seq.rows[index];
-    if (!live || !row) return;
+    if (!live) return entries.map(([id]) => id);
     const byId = new Map(get().board.components.map((c) => [c.id, c]));
-    seq.inputs.forEach((id, col) => {
+    const skipped: string[] = [];
+    entries.forEach(([id, value]) => {
       const comp = byId.get(id);
       const pi = primOf(id);
-      if (!comp || pi === undefined) return;
-      const value = row.set[col] ?? 0;
+      if (!comp || pi === undefined || !HELD_KINDS.has(comp.kind)) {
+        skipped.push(id);
+        return;
+      }
       if (comp.kind === 'toggle') {
         live.sim.setPrimitiveStateAt(pi, { value: maskToWidth(value, columnWidth(comp)) });
       } else if (comp.kind === 'button') {
@@ -1280,6 +1541,12 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
           live.sim.setPrimitiveStateAt(pi, { position } satisfies SpdtState);
       }
     });
+    return skipped;
+  };
+
+  const writeRowInputs = (seq: BoardSequence, index: number) => {
+    const row = seq.rows[index];
+    if (row) writeInputValues(seq.inputs.map((id, col) => [id, row.set[col] ?? 0]));
   };
 
   /**
@@ -1395,6 +1662,20 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       replayTimePs: null,
       rev: s.rev + 1,
     }));
+  };
+
+  /** A flip on a settled sim starts a new ripple: earlier flips have already landed. */
+  const dropSettledFlips = () => {
+    if (sim?.sim.settled) flipped = null;
+  };
+
+  /** Running, the next frame takes the flip, so there is nothing to mark. */
+  const markFlipped = (prefix: string, componentId: string) => {
+    if (!sim || get().running) return;
+    if (flipped?.owner !== sim) flipped = { owner: sim, byPrefix: new Map() };
+    const ids = new Set(flipped.byPrefix.get(prefix));
+    ids.add(componentId);
+    flipped.byPrefix.set(prefix, ids);
   };
 
   // Only falls inside this step count: one passed while clock mode was off is history.
@@ -1607,23 +1888,33 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
   // have live pin geometry (addJunction, connectToJunction) run their own
   // collapse pass with `resolveEnd` first so pin-ended pass-throughs collapse
   // too; this generic pass (no render geometry) is the universal fallback.
-  const edit = (label: string, fn: (draft: Circuit) => void, resolveEnd?: ResolveWireEnd) => {
+  /** `run`, when it is still the tab's newest step, absorbs this edit instead
+   *  of a new step; returns the step that holds it, or null. */
+  const edit = (
+    label: string,
+    fn: (draft: Circuit) => void,
+    resolveEnd?: ResolveWireEnd,
+    run: Command | null = null,
+  ): Command | null => {
     clearTransientErrorImpl();
     const tab = activeTab();
     const before = cloneCircuit(activeCircuit());
     const draft = cloneCircuit(activeCircuit());
     fn(draft);
+    const records = draft as StateMachinesHolder;
+    if (records.stateMachines)
+      records.stateMachines = reconcileStateMachines(records.stateMachines, before, draft);
     collapseJunctions(draft, () => genId('w'), resolveEnd);
     // Deleting a switch drops its column in the same undo step.
     const held = draft as SequenceHolder;
     if (held.sequence) held.sequence = pruneSequence(held.sequence, draft.components);
     const cmd = diffCircuits(before, draft, label);
-    if (cmd.items.length === 0) return;
+    if (cmd.items.length === 0) return null;
     if (tab.kind !== 'board') {
-      if (commitDefEdit(tab.defId, draft)) historyFor(tab.id).commit(cmd);
-      return;
+      return commitDefEdit(tab.defId, draft) ? historyFor(tab.id).commitOnto(cmd, run) : null;
     }
-    historyFor(tab.id).commit(cmd);
+    noteBoardStep();
+    const step = historyFor(tab.id).commitOnto(cmd, run);
     // A pure-position diff (drag) never touches connectivity, so leave a
     // live sim powered and running through it (P0.4). A render-only param
     // (an LED's colour) is the same case: nothing compiled reads it. A
@@ -1669,6 +1960,7 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       // generically (place/delete/rewire/param), not just width edits.
       checkWidthMismatch('');
     }
+    return step;
   };
 
   // pinsWithForcedView: the primitive's own pins(params) with one pinView
@@ -2669,10 +2961,10 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
     label: string,
     params: Record<string, ParamValue> | null,
   ): boolean => {
-    const trimmed = label.trim();
     const circuit = activeCircuit();
     const comp = circuit.components.find((c) => c.id === id);
     if (!comp) return false;
+    const trimmed = comp.kind === 'netlabel' ? netLabelName(label) : label.trim();
     const renaming = !!trimmed && trimmed !== comp.label;
     if (renaming && comp.kind !== 'netlabel') {
       const netIds = ownNetTerminalIds(circuit, get().chipLib, id);
@@ -2813,6 +3105,28 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
     ends
       .filter((e): e is Extract<WireEnd, { kind: 'pin' }> => e.kind === 'pin')
       .map((e) => ({ component: e.component, pin: e.pin }));
+
+  /** The rules a drawn wire meets, so a pin-on-pin contact never makes a
+   *  board that drawing the same wire would refuse. */
+  const mayAbut: MayWire = (d, wire) => {
+    const trial: Circuit = { ...d, wires: [...d.wires, wire] };
+    if (labelDirectionConflict(trial, get().chipLib, netTouchedPins(trial, [wire.a, wire.b])))
+      return false;
+    if (wire.a.kind !== 'pin') return multiDriverConflict(d, trial, get().chipLib) === null;
+    // Two whole-board compiles per contact, run only when the joined net has two drivers to conflict.
+    const start = { component: wire.a.component, pin: wire.a.pin };
+    const drivers = [start, ...connectedPins(trial, start)].filter((ref) => {
+      const c = trial.components.find((x) => x.id === ref.component);
+      const def = c?.defId ? get().chipLib.get(c.defId) : undefined;
+      const pin = c && resolveComponentPins(c, def).find((p) => p.name === ref.pin);
+      return !!pin && isOutputSlot(pin.dir);
+    });
+    return drivers.length < 2 || multiDriverConflict(d, trial, get().chipLib) === null;
+  };
+
+  /** A move while powered keeps the topology the sim runs on, so it wires nothing. */
+  const abutPins = (pinsOf?: ComponentPins): ComponentPins | undefined =>
+    get().powered ? undefined : pinsOf;
 
   const initialBoard = starterBoard();
   seedNextId(initialBoard);
@@ -3029,15 +3343,17 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     // The edit that raised the conflict already committed (it's the most
     // recent history entry): undoing it reverts the wire or rename itself. A cancelled edit is
-    // not redoable: redo would bring it back past the dialog it was cancelled from.
+    // not redoable: redo would bring it back past the dialog it was cancelled from. The redo
+    // steps it displaced come back instead.
     cancelLabelConflict: () => {
       const rows = get().labelConflict;
       if (!rows) return;
       const replay = renameConflictReplay?.rows === rows ? renameConflictReplay.replay : null;
       renameConflictReplay = null;
       set({ labelConflict: null });
+      trail('label conflict', 'cancelled');
       get().undo();
-      historyFor(activeTab().id).discardRedo();
+      historyFor(activeTab().id).restoreRedoAfterCancel();
       replay?.();
     },
 
@@ -3056,8 +3372,12 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
           ...(pose?.mirror ? { mirror: true } : {}),
           ...(group ? { group } : {}),
         });
-        if (pinsOf) connectAbutting(d, new Set([id]), pinsOf, () => genId('w'));
+        if (pinsOf) connectAbutting(d, new Set([id]), pinsOf, () => genId('w'), mayAbut);
       });
+      if (!activeCircuit().components.some((c) => c.id === id)) return undefined;
+      // A net label is placed to be named: selected, so the rename that follows has its target.
+      if (kind === 'netlabel') set({ selection: new Set([id]) });
+      return id;
     },
 
     // Insert-on-wire: splices a 1-in/1-out primitive into the hit wire, one
@@ -3117,34 +3437,43 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
     moveSelection: (dx, dy, resolveEnd, pinsOf) => {
       const sel = get().selection;
       if (sel.size === 0) return;
-      edit('move', (d) => {
-        // Resolve every touched wire's OLD end positions off the live
-        // (not-yet-mutated) store before this draft's component/junction
-        // positions are rewritten below -- resolveEnd reads geometry the
-        // pure draft doesn't have.
-        if (resolveEnd) {
-          for (const w of d.wires) {
-            const aMoved =
-              (w.a.kind === 'pin' && sel.has(w.a.component)) ||
-              (w.a.kind === 'junction' && sel.has(w.a.junction));
-            const bMoved =
-              (w.b.kind === 'pin' && sel.has(w.b.component)) ||
-              (w.b.kind === 'junction' && sel.has(w.b.junction));
-            if (!aMoved && !bMoved) continue;
-            const aOld = resolveEnd(w.a);
-            const bOld = resolveEnd(w.b);
-            if (!aOld || !bOld) continue;
-            w.points = stretchWirePoints(w.points, aOld, bOld, aMoved, bMoved, { x: dx, y: dy });
-          }
-        }
-        d.components = d.components.map((c) =>
-          sel.has(c.id) ? { ...c, pos: { x: c.pos.x + dx, y: c.pos.y + dy } } : c,
-        );
-        d.junctions = d.junctions.map((j) =>
-          sel.has(j.id) ? { ...j, pos: { x: j.pos.x + dx, y: j.pos.y + dy } } : j,
-        );
-        if (pinsOf) connectAbutting(d, sel, pinsOf, () => genId('w'));
-      });
+      edit('move', moveDraft(sel, dx, dy, resolveEnd, abutPins(pinsOf), mayAbut));
+    },
+
+    nudgeSelection: (dx, dy, resolveEnd, pinsOf) => {
+      const sel = get().selection;
+      if (sel.size === 0) return;
+      const tabId = activeTab().id;
+      const live =
+        nudgeRun?.tabId === tabId &&
+        nudgeRun.selection === sel &&
+        nudgeRun.powered === get().powered &&
+        historyFor(tabId).newest === nudgeRun.step
+          ? nudgeRun
+          : null;
+      // Pins touched on the way are not a drop: only the run's latest stop
+      // keeps its pin-on-pin wires, as a drag keeps only its release point's.
+      const passed = new Set(live?.abutWires ?? []);
+      let abutWires: string[] = [];
+      let bypassed: Wire[] = [];
+      const step = edit(
+        'move',
+        (d) => {
+          // A stop that cut a wire it passed through gives it back before the next one.
+          d.wires = [...d.wires.filter((w) => !passed.has(w.id)), ...(live?.bypassed ?? [])];
+          const had = d.wires;
+          const hadIds = new Set(had.map((w) => w.id));
+          moveDraft(sel, dx, dy, resolveEnd, abutPins(pinsOf), mayAbut)(d);
+          const kept = new Set(d.wires.map((w) => w.id));
+          abutWires = d.wires.filter((w) => !hadIds.has(w.id)).map((w) => w.id);
+          bypassed = had.filter((w) => !kept.has(w.id));
+        },
+        undefined,
+        live?.step ?? null,
+      );
+      nudgeRun = step
+        ? { tabId, selection: sel, step, abutWires, bypassed, powered: get().powered }
+        : null;
     },
 
     // Alt+drag (detach): moves the selection but cuts any wire touching it to
@@ -3415,6 +3744,63 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       if (get().rev === revBefore) return null;
       set({ selection: new Set(idMap.values()) });
       return groupId;
+    },
+
+    updateFsmGroup: (groupId, machine, theme) => {
+      const st = get();
+      if (activeTab().kind !== 'board' || st.mode === 'bubble' || st.powered)
+        return {
+          ok: false,
+          reason: st.powered
+            ? 'Power off to change the board.'
+            : 'Show the board tab, out of bubble mode.',
+        };
+      const result = updateFromMachine(st.board, groupId, machine, theme, st.chipLib);
+      if (!result.ok) return result;
+      const rebuilt = result.circuit;
+      edit('fsm-update', (d) => {
+        d.components = rebuilt.components;
+        d.wires = rebuilt.wires;
+        d.junctions = rebuilt.junctions;
+        d.groups = rebuilt.groups ?? [];
+        const held = d as StateMachinesHolder;
+        held.stateMachines = withStateRecord(held.stateMachines, groupId, result.stateRecord);
+      });
+      set({ selection: new Set() });
+      return { ok: true, report: result.report };
+    },
+
+    addFsmGroup: (machine, options, theme) => {
+      const st = get();
+      if (activeTab().kind !== 'board' || st.mode === 'bubble' || st.powered)
+        return {
+          ok: false,
+          reason: st.powered
+            ? 'Power off to change the board.'
+            : 'Show the board tab, out of bubble mode.',
+        };
+      const result = addedGroup(st.board, machine, options, theme, st.chipLib);
+      if (!result.ok) return result;
+      const grown = result.circuit;
+      edit('fsm-add', (d) => {
+        d.components = grown.components;
+        d.wires = grown.wires;
+        d.junctions = grown.junctions;
+        d.groups = grown.groups ?? [];
+        const held = d as StateMachinesHolder;
+        held.stateMachines = withStateRecord(
+          held.stateMachines,
+          result.groupId,
+          result.stateRecord,
+        );
+      });
+      const prefix = generatedPrefix(result.groupId);
+      set({
+        selection: new Set(
+          grown.components.filter((c) => c.id.startsWith(prefix)).map((c) => c.id),
+        ),
+      });
+      return { ok: true, groupId: result.groupId };
     },
 
     groupSelection: (name) => {
@@ -3787,7 +4173,19 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
         'wire',
         (d) => {
           const existing = junctionNear(d.junctions, pos, grid);
+          // Ending on the start pin's own wire or junction would only add a
+          // copy of a wire that is already there.
+          const isStart = (e: WireEnd) => sameWireEnd(e, a);
           if (existing) {
+            const atExisting = (e: WireEnd) => e.kind === 'junction' && e.junction === existing.id;
+            if (
+              d.wires.some(
+                (w) => (isStart(w.a) && atExisting(w.b)) || (isStart(w.b) && atExisting(w.a)),
+              )
+            ) {
+              connected = true;
+              return;
+            }
             const trial: Circuit = {
               ...d,
               wires: [
@@ -3813,6 +4211,10 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
           }
           const hit = findWireHit(d.wires, pos, grid, resolveEnd);
           if (!hit) return;
+          if (isStart(hit.wire.a) || isStart(hit.wire.b)) {
+            connected = true;
+            return;
+          }
           // Splitting `hit` into a junction doesn't change its net -- checking
           // against a direct trial wire to one of its existing endpoints reads
           // the same merged net without mutating the draft before we know
@@ -4065,22 +4467,27 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
     },
 
     undo: () => {
+      nudgeRun = null;
       const tab = activeTab();
       const draft = cloneCircuit(activeCircuit());
-      const apply: ApplyFn = (kind, id, value) => applyToCircuit(draft, kind, id, value as never);
+      const apply: ApplyFn = (kind, id, value, at) =>
+        applyToCircuit(draft, kind, id, value as never, at);
+      if (tab.kind === 'board') noteBoardStep();
       const cmd = historyFor(tab.id).undo(apply);
       if (!cmd) return;
+      trail('undo', historyFor(tab.id).depths);
       if (tab.kind === 'board') {
         renormalizeForBubbleMode(draft);
+        const board = boardAfterStepChange({ ...get().board, ...draft });
         // Undoing a recolour or a drag must not cost the instructor every
         // switch position, any more than making it did.
         if (cmd.items.every((item) => simEffectOfItem(item) === 'none')) {
-          set((s) => ({ board: { ...s.board, ...draft }, rev: s.rev + 1 }));
+          set((s) => ({ board, rev: s.rev + 1 }));
           dropStaleSelection();
           return;
         }
         set((s) => ({
-          board: { ...s.board, ...draft },
+          board,
           powered: false,
           running: false,
           rev: s.rev + 1,
@@ -4099,20 +4506,25 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
     },
 
     redo: () => {
+      nudgeRun = null;
       const tab = activeTab();
       const draft = cloneCircuit(activeCircuit());
-      const apply: ApplyFn = (kind, id, value) => applyToCircuit(draft, kind, id, value as never);
+      const apply: ApplyFn = (kind, id, value, at) =>
+        applyToCircuit(draft, kind, id, value as never, at);
+      if (tab.kind === 'board') noteBoardStep();
       const cmd = historyFor(tab.id).redo(apply);
       if (!cmd) return;
+      trail('redo', historyFor(tab.id).depths);
       if (tab.kind === 'board') {
         renormalizeForBubbleMode(draft);
+        const board = boardAfterStepChange({ ...get().board, ...draft });
         if (cmd.items.every((item) => simEffectOfItem(item) === 'none')) {
-          set((s) => ({ board: { ...s.board, ...draft }, rev: s.rev + 1 }));
+          set((s) => ({ board, rev: s.rev + 1 }));
           dropStaleSelection();
           return;
         }
         set((s) => ({
-          board: { ...s.board, ...draft },
+          board,
           powered: false,
           running: false,
           rev: s.rev + 1,
@@ -4177,6 +4589,7 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     power: () => {
       replayIdx = null;
+      nudgeRun = null;
       if (get().powered) {
         captureSwitchState();
         const runs = new Map<string, readonly bv.BusValue[]>();
@@ -4318,6 +4731,8 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
         run = null;
       }
       gateRun = run ? { ...run, owner: live, traceLength: live.sim.traceLength } : null;
+      // A loop never settles, but Settle has still taken every flip as far as it goes.
+      flipped = null;
       if (live.sim.settled) resolvePendingCompare();
       set((s) => ({ oscillation: loop, replayTimePs: live.sim.time, rev: s.rev + 1 }));
     },
@@ -4351,9 +4766,16 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       return overlay;
     },
 
+    flippedPending: (prefix = 'main/') => {
+      if (!sim || flipped?.owner !== sim || get().running || sim.sim.settled || scrubbedBack())
+        return undefined;
+      return flipped.byPrefix.get(prefix);
+    },
+
     toggleRun: () => {
       if (!sim) return;
       replayIdx = null;
+      flipped = null;
       const running = !get().running;
       if (running) sim.sim.start();
       else {
@@ -4406,6 +4828,29 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       }
       set((s) => ({ oscillation: loop, replayTimePs: null, rev: s.rev + 1 }));
       return loop ? 'loop' : 'ok';
+    },
+
+    applyLessonInputs: (values, settleNow) => {
+      const live = sim;
+      if (!live || !get().powered) return null;
+      const pendingRow = sequenceRun?.owner === live && sequenceRun.pendingCompare !== null;
+      // A row left pending is judged on its own ripple, never on these inputs'.
+      if (settleNow && pendingRow && !get().running) {
+        if (!live.sim.settled) set({ oscillation: loopOf(live.compiled, live.sim.settle()) });
+        resolvePendingCompare();
+      }
+      const skipped = writeInputValues(Object.entries(values));
+      replayIdx = null;
+      gateRun = null;
+      const settle = settleNow && !get().running;
+      const loop = settle ? loopOf(live.compiled, live.sim.settle()) : null;
+      if (settle) resolvePendingCompare();
+      set((s) => ({
+        ...(settle ? { oscillation: loop } : {}),
+        replayTimePs: null,
+        rev: s.rev + 1,
+      }));
+      return skipped;
     },
 
     stepSequence: (delta) => {
@@ -4499,7 +4944,9 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       const state = sim.sim.primitiveStateAt(pi) as { value?: number } | undefined;
       const curValue = typeof state?.value === 'number' ? state.value : 0;
       replayIdx = null;
+      dropSettledFlips();
       sim.sim.setPrimitiveStateAt(pi, { value: (curValue ^ (1 << bit)) >>> 0 });
+      markFlipped(prefix, comp.id);
       leaveInputPending();
     },
 
@@ -4517,8 +4964,10 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       // or a paused click would vanish before anyone stepped it.
       if (!held && !get().running && !sim.sim.settled)
         set({ oscillation: loopOf(sim.compiled, sim.sim.settle()) });
+      dropSettledFlips();
       // Button's state shape ({on}) is distinct from toggle's; see the kernel.
       sim.sim.setPrimitiveStateAt(pi, { on: held } satisfies ButtonState);
+      markFlipped(prefix, comp.id);
       leaveInputPending();
     },
 
@@ -4531,9 +4980,11 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       replayIdx = null;
       finishPendingRow();
       const { position } = sim.sim.primitiveStateAt(pi) as SpdtState;
+      dropSettledFlips();
       sim.sim.setPrimitiveStateAt(pi, {
         position: position === 'a' ? 'b' : 'a',
       } satisfies SpdtState);
+      markFlipped(prefix, comp.id);
       leaveInputPending();
     },
 
@@ -4555,9 +5006,10 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     pinSignal: (componentId, pinName, prefix = 'main/') => {
       if (!sim) return undefined;
-      const comp = activeCircuit().components.find((c) => c.id === componentId);
+      const circuit = activeCircuit();
+      const comp = circuit.components.find((c) => c.id === componentId);
       if (!comp) return undefined;
-      const net = pinNet(sim.compiled, comp, pinName, prefix);
+      const net = circuitPinNet(sim.compiled, circuit, comp, pinName, prefix);
       if (net === undefined) return undefined;
       const replayT = get().replayTimePs;
       const value =
@@ -4569,14 +5021,54 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     pinRawValue: (componentId, pinName, prefix = 'main/') => {
       if (!sim) return undefined;
-      const comp = activeCircuit().components.find((c) => c.id === componentId);
+      const circuit = activeCircuit();
+      const comp = circuit.components.find((c) => c.id === componentId);
       if (!comp) return undefined;
-      const net = pinNet(sim.compiled, comp, pinName, prefix);
+      const net = circuitPinNet(sim.compiled, circuit, comp, pinName, prefix);
       if (net === undefined) return undefined;
       const replayT = get().replayTimePs;
       return replayT !== null && replayIdx
         ? replayNetValue(replayIdx, net, replayT)
         : sim.sim.netValue(net);
+    },
+
+    frozenSignals: () => {
+      if (!sim) return null;
+      const { compiled, sim: live } = sim;
+      // Net values are replaced, never mutated, so a copy of the array holds this moment.
+      const values = compiled.nets.map((_, i) => live.netValue(i));
+      const board = get().board;
+      const comps = new Map(board.components.map((c) => [c.id, c]));
+      const states = new Map<string, unknown>();
+      for (const c of comps.values()) {
+        if (c.kind !== 'spdt' && c.kind !== 'button') continue;
+        const pi = compiled.componentToPrimitive.get(`main/${c.id}`);
+        if (pi !== undefined) states.set(c.id, live.primitiveStateAt(pi));
+      }
+      const netOf = (id: string, pin: string) => {
+        const comp = comps.get(id);
+        return comp ? circuitPinNet(compiled, board, comp, pin, 'main/') : undefined;
+      };
+      return {
+        pinRawValue: (id, pin) => {
+          const net = netOf(id, pin);
+          return net === undefined ? undefined : values[net];
+        },
+        pinSignal: (id, pin) => {
+          const net = netOf(id, pin);
+          return net === undefined
+            ? undefined
+            : busSignalState(values[net]!, compiled.nets[net]!.width);
+        },
+        throwOf: (id) =>
+          comps.get(id)?.kind === 'spdt'
+            ? (states.get(id) as SpdtState | undefined)?.position
+            : undefined,
+        heldOf: (id) =>
+          comps.get(id)?.kind === 'button'
+            ? (states.get(id) as ButtonState | undefined)?.on
+            : undefined,
+      };
     },
 
     simTimePs: () => (sim ? sim.sim.time : null),
@@ -4676,6 +5168,8 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     simTrace: () => (sim ? { compiled: sim.compiled, records: sim.sim.traceRecords() } : null),
 
+    simCompiled: () => sim?.compiled ?? null,
+
     revealRequest: null,
 
     revealItems: (ids) => {
@@ -4707,6 +5201,7 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       draft.hiddenChecks = next.length > 0 ? next : undefined;
       const cmd = diffCircuits(cloneCircuit(circuit), draft, hide ? 'hide check' : 'unhide check');
       if (cmd.items.length === 0) return;
+      if (tab.kind === 'board') noteBoardStep();
       historyFor(tab.id).commit(cmd);
       setHiddenChecks(tab, draft.hiddenChecks);
     },
@@ -4726,9 +5221,10 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
 
     netOfPin: (componentId, pinName, prefix = 'main/') => {
       if (!sim) return undefined;
-      const comp = activeCircuit().components.find((c) => c.id === componentId);
+      const circuit = activeCircuit();
+      const comp = circuit.components.find((c) => c.id === componentId);
       if (!comp) return undefined;
-      return pinNet(sim.compiled, comp, pinName, prefix);
+      return circuitPinNet(sim.compiled, circuit, comp, pinName, prefix);
     },
 
     setComponentParams: (id, params, label) => {
@@ -4974,6 +5470,13 @@ export const useCircuitStore = create<CircuitState>((set, get) => {
       });
     },
   };
-});
+};
+
+export const useCircuitStore = create<CircuitState>(circuitStoreInit);
+
+/** A store apart from the app's, for replaying a board without touching what is on screen. */
+export function createCircuitStore(): StoreApi<CircuitState> {
+  return createStore<CircuitState>(circuitStoreInit);
+}
 
 export { pinNet };

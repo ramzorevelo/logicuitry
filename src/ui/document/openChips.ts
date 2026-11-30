@@ -2,6 +2,8 @@ import type { ChipDef } from '../../core/model/types';
 import { docFileWritable } from '../../io/fsAccess';
 import { rememberRecentBoard } from '../../io/boardFile';
 import type { DocFile } from '../../io/platform';
+import { useShellStore } from '../store';
+import { useBreadboardStore } from '../workbench-breadboard/breadboardStore';
 import { useCircuitStore } from '../workbench-circuit/circuitStore';
 import { rememberChipSource } from './chipSave';
 
@@ -16,6 +18,8 @@ export interface PickedChip {
  * reasons for the rest go into `failed`.
  */
 export function openChipFiles(picked: readonly PickedChip[], failed: string[]): string[] {
+  // Tabs and refusals both show on Circuit; a launch or File > Open from another tab lands there.
+  useShellStore.getState().setWorkbench('circuit');
   const store = useCircuitStore;
   const st = store.getState();
   const unsaved = (id: string) =>
@@ -34,6 +38,8 @@ export function openChipFiles(picked: readonly PickedChip[], failed: string[]): 
   if (ready.length === 0) return [];
   const accepted = loadAcceptable(ready, failed);
   if (accepted.length === 0) return [];
+  // The opened tab is what the user asked to see, so the breadboard steps behind.
+  useBreadboardStore.getState().setFront(false);
   for (const { def, file } of accepted) {
     // Same flow as double-clicking an instance. The board tab is untouched; Save
     // follows whichever tab is in front.

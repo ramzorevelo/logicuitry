@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ChipDef, ChipLibrary, Component } from '../../core/model/types';
+import type { Board, ChipDef, ChipLibrary, Component, Wire } from '../../core/model/types';
+import { board, comp } from '../../core/model/testFixtures';
 import { builtinChipLibrary } from '../../core/parts/packages';
 import { makeTestTheme } from '../../render/theme.fixture';
 import type { SignalState } from '../../render/theme';
@@ -9,8 +10,11 @@ import {
   glyphKey,
   lessonHighlightBoxes,
   lessonOutline,
+  renderBoard,
 } from './editorScene';
+import { componentGeometry } from './routeCache';
 import '../../core/sim/primitives/registry';
+import '../../render/glyphs/gates';
 
 const theme = makeTestTheme();
 const def = [...builtinChipLibrary().values()].find((d) => d.appearance?.package)!;
@@ -156,5 +160,109 @@ describe('gate step overlay', () => {
     expect(rect[2]).toBeLessThan(0);
     expect(calls).toContainEqual(['text', t.colors.gatePending, 'pending']);
     expect(calls.filter((c) => c[0] === 'dash').at(-1)).toEqual(['dash', []]);
+  });
+});
+
+/** Every call renderBoard makes, with the stroke style and dash in force; unknown methods no-op. */
+function boardRecorder() {
+  const calls: unknown[][] = [];
+  let dash: number[] = [];
+  const target: Record<string, unknown> = {
+    canvas: { width: 800, height: 600 },
+    measureText: () => ({ width: 0 }),
+    getTransform: () => ({ a: 1 }),
+    createLinearGradient: () => ({ addColorStop: () => undefined }),
+    setLineDash: (d: number[]) => (dash = d),
+    arc: (x: number, y: number, r: number) => calls.push(['arc', x, y, r]),
+    moveTo: (x: number, y: number) => calls.push(['move', x, y]),
+    lineTo: (x: number, y: number) => calls.push(['line', x, y]),
+    fill: () => calls.push(['fill', target.fillStyle]),
+    stroke: () => calls.push(['stroke', target.strokeStyle, dash.length > 0]),
+  };
+  const ctx = new Proxy(target, {
+    get: (t, key: string) => (key in t ? t[key] : () => undefined),
+    set: (t, key: string, value) => {
+      t[key] = value;
+      return true;
+    },
+  });
+  return { calls, ctx: ctx as unknown as CanvasRenderingContext2D };
+}
+
+describe('renderBoard wires', () => {
+  const t = makeTestTheme();
+  const draw = (board: Board, selection: ReadonlySet<string> = new Set()) => {
+    const { calls, ctx } = boardRecorder();
+    renderBoard(ctx, t, {
+      board,
+      chipLib: builtinChipLibrary(),
+      viewport: { panX: -100, panY: -100, zoom: 1 },
+      selection,
+      pinSignal: () => undefined,
+      grid: t.gridSchematic,
+    });
+    return calls;
+  };
+  const at = { x: 40, y: 40 };
+  const junctions = [
+    { id: 'j1', pos: at },
+    { id: 'j2', pos: at },
+  ];
+  const zero: Wire = {
+    id: 'w',
+    a: { kind: 'junction', junction: 'j1' },
+    b: { kind: 'junction', junction: 'j2' },
+    points: [],
+  };
+  const fills = (calls: unknown[][]) => calls.filter((c) => c[0] === 'fill').length;
+
+  it('draws a zero-length wire as a connection dot, and rings it when selected', () => {
+    const bare = draw({ ...board({}), junctions });
+    const dotted = draw({ ...board({ wires: [zero] }), junctions });
+    expect(fills(dotted)).toBe(fills(bare) + 1);
+    const ring = t.gridSchematic * 0.6;
+    expect(draw({ ...board({ wires: [zero] }), junctions })).not.toContainEqual([
+      'arc',
+      40,
+      40,
+      ring,
+    ]);
+    const selected = draw({ ...board({ wires: [zero] }), junctions }, new Set(['w']));
+    const i = selected.findIndex((c) => c[0] === 'arc' && c[3] === ring);
+    expect(selected[i]).toEqual(['arc', 40, 40, ring]);
+    expect(selected.slice(i).find((c) => c[0] === 'stroke')).toEqual([
+      'stroke',
+      t.colors.accent,
+      false,
+    ]);
+  });
+
+  it('draws the part of an unclear wire a body hides dashed in the warn token, over the body', () => {
+    const g1 = comp('g1', 'and');
+    const lib = builtinChipLibrary();
+    const body = componentGeometry([g1], lib, t).get('g1')!.bounds;
+    const mid = { x: body.x + body.w / 2, y: body.y + body.h / 2 };
+    const under: Wire = {
+      id: 'w',
+      a: { kind: 'free', pos: mid },
+      b: { kind: 'free', pos: { x: body.x + body.w + 200, y: mid.y } },
+      points: [],
+    };
+    const calls = draw(board({ components: [g1], wires: [under] }));
+    const s = calls.findIndex((c) => c[0] === 'stroke' && c[1] === t.colors.warn && c[2] === true);
+    expect(s).toBeGreaterThan(-1);
+    const run = calls
+      .slice(0, s)
+      .filter((c) => c[0] === 'move' || c[0] === 'line')
+      .slice(-2);
+    for (const [, x, y] of run as [string, number, number][]) {
+      expect(x).toBeGreaterThanOrEqual(body.x);
+      expect(x).toBeLessThanOrEqual(body.x + body.w);
+      expect(y).toBe(mid.y);
+    }
+    const clear = draw(board({ components: [g1], wires: [] }));
+    expect(clear.some((c) => c[0] === 'stroke' && c[1] === t.colors.warn && c[2] === true)).toBe(
+      false,
+    );
   });
 });

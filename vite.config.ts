@@ -34,7 +34,7 @@ function logicuitryDocuments(): Plugin {
   return {
     name: 'logicuitry-documents',
     transform(code, id) {
-      if (!/\.(lcirb|lcirc|lcirl)$/.test(id.split('?')[0] ?? '')) return null;
+      if (!/\.(lcirbb|lcirb|lcirc|lcirl|lcirf)$/.test(id.split('?')[0] ?? '')) return null;
       // JSON.parse first so a malformed document fails the build here rather
       // than at runtime, and so the emitted module is a literal, not a string.
       return { code: `export default ${JSON.stringify(JSON.parse(code))};`, map: null };
@@ -98,7 +98,9 @@ export default defineConfig({
               file_handlers: [
                 {
                   action: base,
-                  accept: { 'application/json': ['.lcirb', '.lcirc', '.lcirl'] },
+                  accept: {
+                    'application/json': ['.lcirb', '.lcirc', '.lcirl', '.lcirf'],
+                  },
                 },
               ],
               icons: [
@@ -157,6 +159,9 @@ export default defineConfig({
   // exempt by construction rather than by raising the limit past it: a warning
   // here means the APP bundle grew by ~200kB, which is worth looking at.
   build: { assetsInlineLimit: 0, sourcemap: false, chunkSizeWarningLimit: 1000 },
+  // A Rust build locks its outputs under src-tauri/target, and a watched locked file crashes
+  // the dev server with EBUSY on Windows.
+  server: { watch: { ignored: ['**/src-tauri/**'] } },
   // eecircuit-engine ships a ~20MB wasm-inlined bundle; let Vite serve it as-is
   // rather than esbuild pre-bundling it (the worker code-splits it off the main chunk).
   //

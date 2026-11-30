@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { builtinChipLibrary } from '../core/parts/packages';
 import { checkRows, staticFindings } from '../core/checks/checks';
+import { makeTestTheme } from '../render/theme.fixture';
+import { checksView } from '../ui/workbench-circuit/checksView';
 import { EXAMPLES } from '.';
+import '../core/sim/primitives/registry';
+import '../render/glyphs/gates';
+import '../render/glyphs/io';
+import '../render/glyphs/chip';
+import '../render/glyphs/power';
+import '../render/glyphs/timer';
 
 /** Warning and info rows per example. A change here is a check changing what it
  *  says about shipped content: read the new rows before accepting it. */
@@ -85,5 +93,25 @@ describe('checks over the bundled examples', () => {
     const n = (severity: string) => rows.filter((r) => r.severity === severity).length;
     expect(rows.some((r) => r.severity === 'error')).toBe(false);
     expect([n('warning'), n('info')]).toEqual(EXPECTED[id]);
+  });
+});
+
+/** Wires the router leaves under a part, or whose ends touch, per example; the rest have none. */
+const WIRE_DRAWING: Record<string, { underPart: string[]; zeroLength: string[] }> = {
+  'clock-module': { underPart: [], zeroLength: ['w4', 'w9'] },
+};
+
+describe('wire drawing rows over the bundled examples', () => {
+  const theme = makeTestTheme();
+  it.each(EXAMPLES.map((e) => [e.id, e] as const))('%s', (id, e) => {
+    const lib = new Map([
+      ...builtinChipLibrary(),
+      ...(e.chips ?? []).map((c) => [c.id, c] as const),
+    ]);
+    const { shown } = checksView({ circuit: e.board, top: e.board, lib, theme });
+    const wires = (kind: string) => shown.find((r) => r.kind === kind)?.wires ?? [];
+    expect({ underPart: wires('underPart'), zeroLength: wires('zeroLength') }).toEqual(
+      WIRE_DRAWING[id] ?? { underPart: [], zeroLength: [] },
+    );
   });
 });

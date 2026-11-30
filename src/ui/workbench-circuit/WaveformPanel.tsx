@@ -21,7 +21,9 @@ import {
   expandTrackByBit,
   type TraceView,
 } from '../../core/timing/traceView';
+import { STATE_TRACK_KIND } from '../../core/timing/stateTrack';
 import {
+  axisHeightFor,
   chevronRect,
   defaultWaveformMetrics,
   drawWaveform,
@@ -116,6 +118,7 @@ function waveMetrics(theme: Theme, tracks: readonly Track[]) {
       Math.min(defaultWaveformMetrics.labelW, Math.max(56, longest * labelPx * 0.6 + 26)),
     ),
     tickSpacing: defaultWaveformMetrics.tickSpacing / theme.wave.gridDensity,
+    axisH: axisHeightFor(theme.canvasTextMin),
   };
 }
 
@@ -348,6 +351,7 @@ export function WaveformPanel({
     const canonical = canonicalTrackForNet(view.tracks, store.getState().simTrace()?.compiled);
     const add: string[] = [];
     for (const t of view.tracks) {
+      if (t.kind === STATE_TRACK_KIND) continue;
       if (defaultedRef.current.has(t.path)) continue;
       defaultedRef.current.add(t.path);
       if (canonicalNetRef.current.has(t.net)) {
@@ -373,7 +377,9 @@ export function WaveformPanel({
   const expandedList = useMemo(() => {
     if (!view) return [];
     return view.tracks.flatMap((t) =>
-      t.width > 1 && expandedTracks.has(t.path) ? [t, ...expandTrackByBit(t)] : [t],
+      t.width > 1 && t.kind !== STATE_TRACK_KIND && expandedTracks.has(t.path)
+        ? [t, ...expandTrackByBit(t)]
+        : [t],
     );
   }, [view, expandedTracks]);
 
@@ -429,7 +435,9 @@ export function WaveformPanel({
       const order = full.tracks.map((t) => t.path);
       const tracks = full.tracks
         .flatMap((t) =>
-          t.width > 1 && expandedTracks.has(t.path) ? [t, ...expandTrackByBit(t)] : [t],
+          t.width > 1 && t.kind !== STATE_TRACK_KIND && expandedTracks.has(t.path)
+            ? [t, ...expandTrackByBit(t)]
+            : [t],
         )
         .map((t) => ({ t, k: waveformOrderKey(t.path, order, trackOrder) }))
         .sort((a, b) => a.k - b.k)
@@ -645,7 +653,7 @@ export function WaveformPanel({
    *  stays rendered per expandedList's comment, expanded or not) draws one
    *  -- a lane child row never does, the folder owns the group. */
   const chevronPathFor = (row: WaveformRow): string | null =>
-    row.track.width > 1 ? row.track.path : null;
+    row.track.width > 1 && row.track.kind !== STATE_TRACK_KIND ? row.track.path : null;
 
   /** The chevron group path under the cursor, if it lands exactly on the
    *  chevron glyph -- shared by pointerdown-arm and hover-highlight so the

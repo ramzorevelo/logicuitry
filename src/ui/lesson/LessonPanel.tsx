@@ -2,15 +2,17 @@ import './lesson.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
   announceStep,
-  hasReveal,
   lessonBoardViewOf,
   lessonWarnings,
+  predictOf,
   warningText,
 } from '../../core/lesson';
+import type { LessonChoice } from '../../core/model/types';
 import { useCircuitStore } from '../workbench-circuit/circuitStore';
 import { renderMarkdown } from './markdown';
 import { useLessonStore } from './lessonStore';
 import { useLessonEditorStore } from './lessonEditorStore';
+import { useCompact } from '../compact';
 
 export const AUTOPLAY_PACES = [0, 5, 10, 20] as const;
 
@@ -25,11 +27,65 @@ function useNow(active: boolean): number {
   return now;
 }
 
+function useHeadline(): string {
+  const text = useLessonStore((s) => s.lesson?.steps[s.step]?.headline);
+  return text?.trim() ?? '';
+}
+
+/** The step's headline in large type along the foot of the board; a phone shows it in the sheet. */
+export function LessonHeadline() {
+  const headline = useHeadline();
+  if (useCompact() || !headline) return null;
+  return (
+    <p className="lesson-headline-band">
+      <span>{headline}</span>
+    </p>
+  );
+}
+
+/** An answer step's view of its question: the class pick beside the right choice, then every choice marked. */
+function AnswerChoices({
+  choices,
+  pick,
+}: {
+  choices: readonly LessonChoice[];
+  pick?: number | undefined;
+}) {
+  const right = choices.find((c) => c.right);
+  const picked = pick === undefined ? undefined : choices[pick];
+  const correct = picked !== undefined && picked.right === true;
+  return (
+    <>
+      <div className="lesson-panel__compare">
+        <div className={`lesson-panel__cell${correct ? ' lesson-panel__cell--right' : ''}`}>
+          <span className="lesson-panel__cell-label">Class pick</span>
+          <span className="lesson-panel__cell-value">{picked?.text ?? 'None'}</span>
+        </div>
+        {right && (
+          <div className="lesson-panel__cell lesson-panel__cell--right">
+            <span className="lesson-panel__cell-label">Answer</span>
+            <span className="lesson-panel__cell-value">{right.text}</span>
+          </div>
+        )}
+      </div>
+      <ul className="lesson-panel__chips" aria-label="Choices">
+        {choices.map((choice, i) => (
+          <li
+            key={i}
+            className={`lesson-panel__chip lesson-panel__chip--static${choice.right ? ' lesson-panel__chip--right' : ''}${i === pick ? ' lesson-panel__chip--picked' : ''}`}
+          >
+            {choice.text}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The lesson runner: right of the board on a desktop, a bottom sheet on a phone. */
 export function LessonPanel() {
   const lesson = useLessonStore((s) => s.lesson);
   const step = useLessonStore((s) => s.step);
-  const revealed = useLessonStore((s) => s.revealed);
   const picked = useLessonStore((s) => s.picked);
   const notes = useLessonStore((s) => s.notes);
   const fromEditor = useLessonStore((s) => s.fromEditor);
@@ -41,30 +97,33 @@ export function LessonPanel() {
   const now = useNow(autoplay && deadline !== null);
   const [autoOpen, setAutoOpen] = useState(false);
   const board = useCircuitStore((s) => s.board);
+  const compact = useCompact();
+  const headline = useHeadline();
 
+  const view = useMemo(() => lessonBoardViewOf(board), [board.components, board.sequence]);
   const warnings = useMemo(() => {
     if (!lesson) return [];
-    return lessonWarnings(lesson, lessonBoardViewOf(board)).filter((w) => w.step === step);
-  }, [lesson, board.components, board.sequence, step]);
+    return lessonWarnings(lesson, view).filter((w) => w.step === step);
+  }, [lesson, view, step]);
 
   if (!lesson) return null;
   const current = lesson.steps[step];
   if (!current) return null;
   const run = useLessonStore.getState();
   const count = lesson.steps.length;
-  const predict = hasReveal(current);
-  const shown = revealed.has(step);
+  const predict = current.kind === 'predict';
+  const questionAt = predictOf(lesson.steps, step);
+  const question = questionAt === undefined ? undefined : lesson.steps[questionAt];
   const choices = current.choices ?? [];
-  const right = choices.find((c) => c.right);
   const labelOf = (id: string) => board.components.find((c) => c.id === id)?.label || id;
-  const announced = [...announceStep(current, board.sequence, labelOf), ...notes];
+  const announced = [...announceStep(current, board.sequence, labelOf, view.inputWidths), ...notes];
   const leftMs = deadline === null ? 0 : Math.max(0, deadline - now);
   const leftS = Math.ceil(leftMs / 1000);
   const status = !autoplay
     ? ''
     : deadline === null
       ? 'Waiting for Reveal'
-      : predict && !shown
+      : predict
         ? `Answer in ${leftS} s`
         : step === count - 1
           ? `Ends in ${leftS} s`
@@ -125,15 +184,31 @@ export function LessonPanel() {
       </header>
 
       <div className="lesson-panel__body">
+        {compact && headline && (
+          <p className="lesson-panel__headline">
+            <span>{headline}</span>
+          </p>
+        )}
         <span className="lesson-panel__kind">{current.kind}</span>
-        <div className="lesson-panel__prose">{renderMarkdown(current.prose)}</div>
-        {choices.length > 0 && (
+        {question ? (
+          <>
+            {(question.choices ?? []).length > 0 && (
+              <AnswerChoices choices={question.choices ?? []} pick={picked.get(questionAt!)} />
+            )}
+            {current.prose.trim() && (
+              <div className="lesson-panel__answer">{renderMarkdown(current.prose)}</div>
+            )}
+          </>
+        ) : (
+          <div className="lesson-panel__prose">{renderMarkdown(current.prose)}</div>
+        )}
+        {predict && choices.length > 0 && (
           <div className="lesson-panel__chips">
             {choices.map((choice, i) => (
               <button
                 key={i}
                 type="button"
-                className={`tool-btn lesson-panel__chip${shown && choice.right ? ' lesson-panel__chip--right' : ''}`}
+                className="tool-btn lesson-panel__chip"
                 aria-pressed={picked.get(step) === i}
                 onClick={() => run.pick(i)}
               >
@@ -142,19 +217,6 @@ export function LessonPanel() {
             ))}
           </div>
         )}
-        {predict &&
-          (shown ? (
-            <div className="lesson-panel__answer">
-              {right && (
-                <p>
-                  <strong>{right.text}</strong>
-                </p>
-              )}
-              {renderMarkdown(current.answer ?? '')}
-            </div>
-          ) : (
-            <div className="lesson-panel__withheld">Answer hidden until you reveal it.</div>
-          ))}
         {announced.length > 0 && (
           <div className="lesson-panel__acts">
             <b>This step</b>
@@ -184,19 +246,19 @@ export function LessonPanel() {
         </button>
         <button
           type="button"
-          className="tool-btn"
-          disabled={!predict || shown}
-          onClick={run.reveal}
-        >
-          Reveal <kbd>Enter</kbd>
-        </button>
-        <button
-          type="button"
           className="tool-btn lesson-panel__next"
           disabled={step === count - 1}
           onClick={run.next}
         >
-          Next <kbd>PgDn</kbd>
+          {predict ? (
+            <>
+              Reveal <kbd>Enter</kbd>
+            </>
+          ) : (
+            <>
+              Next <kbd>PgDn</kbd>
+            </>
+          )}
           {autoplay && (
             <span
               className="lesson-panel__fill"

@@ -90,6 +90,45 @@ export function busLabelGeometry(
   return { slashA: move(geom.slashA), slashB: move(geom.slashB), badgePos: move(geom.badgePos) };
 }
 
+/** Run a width mark needs along its wire, in grid steps: the slash, its number and clear ends. */
+const MARK_RUN_GRIDS = 4;
+
+const runOf = (pts: readonly Vec2[]): number => {
+  let run = 0;
+  for (let i = 1; i < pts.length; i++)
+    run += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y);
+  return run;
+};
+
+const junctionsOf = (w: Wire): string[] =>
+  [w.a, w.b].flatMap((e) => (e.kind === 'junction' ? [e.junction] : []));
+
+/** The bus wires that draw a width mark. A stub too short to hold one draws none when its
+ *  junction also carries a bus wire long enough to show the width: there the mark landed on
+ *  the pin or the junction. A short wire with no such neighbour keeps its mark, so every bus
+ *  still states its width somewhere. */
+export function busMarkedWires(
+  wires: readonly Wire[],
+  routeOf: (wireId: string) => readonly Vec2[] | undefined,
+  isBus: (wire: Wire) => boolean,
+  g: number,
+): Set<string> {
+  const runs = new Map<string, number>();
+  for (const w of wires) {
+    const pts = routeOf(w.id);
+    if (pts && isBus(w)) runs.set(w.id, runOf(pts));
+  }
+  const long = (w: Wire) => (runs.get(w.id) ?? 0) >= MARK_RUN_GRIDS * g;
+  const stated = new Set(wires.filter(long).flatMap(junctionsOf));
+  const marked = new Set<string>();
+  for (const w of wires) {
+    const run = runs.get(w.id);
+    if (!run) continue;
+    if (long(w) || !junctionsOf(w).some((j) => stated.has(j))) marked.add(w.id);
+  }
+  return marked;
+}
+
 /** The two points a pointer can grab a bus label by: the slash on the wire and
  *  the number beside it. */
 export function busLabelHitPoints(pts: readonly Vec2[], t: number | undefined, g: number): Vec2[] {

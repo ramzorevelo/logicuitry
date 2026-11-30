@@ -2,20 +2,35 @@
 // only supplies the file plugins the browser backend cannot provide with the
 // same guarantees.
 
+use tauri_plugin_fs::FsExt;
+
 /// The document a double-click launched us with, if any. Reading argv is the
 /// whole of Windows file-association handling.
 ///
-/// Mirrors the frontend's isDocumentName: the two current extensions, which are
-/// also the only ones registered as associations, plus the legacy pair so a
+/// Mirrors the frontend's isDocumentName: the current extensions, all
+/// registered as associations, plus the legacy names so a
 /// document from an older semester still opens.
-const DOC_EXTS: [&str; 4] = [".lcirb", ".lcirc", ".board.json", ".chip.json"];
+const DOC_EXTS: [&str; 8] = [
+    ".lcirb",
+    ".lcirc",
+    ".lcirl",
+    ".lcirbb",
+    ".lcirf",
+    ".board.json",
+    ".chip.json",
+    ".lesson.json",
+];
 
+/// Only dialog picks enter the fs scope on their own; without this the
+/// frontend is refused both the read and the save back to the launch file.
 #[tauri::command]
-fn launch_file() -> Option<String> {
-    std::env::args().skip(1).find(|a| {
+fn launch_file(app: tauri::AppHandle) -> Option<String> {
+    let path = std::env::args().skip(1).find(|a| {
         let lower = a.to_lowercase();
         !a.starts_with('-') && DOC_EXTS.iter().any(|e| lower.ends_with(e))
-    })
+    })?;
+    app.fs_scope().allow_file(&path).ok()?;
+    Some(path)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

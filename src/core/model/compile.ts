@@ -29,8 +29,15 @@ export interface CompiledNet {
   width: number;
   /** Hierarchical aliases; first entry is canonical (e.g. main/U2:full-adder/n5). */
   paths: string[];
-  /** Weak pull applied by the kernel to bits that resolve to Z. */
-  pull?: 0 | 1;
+  /** Weak pull applied by the kernel to bits that resolve to Z; `x` is a pull-up and a pull-down fighting. */
+  pull?: NetPull;
+}
+
+export type NetPull = 0 | 1 | 'x';
+
+export interface CompileOptions {
+  /** Two plain outputs, or a pull-up and a pull-down, on one net settle to X instead of refusing. */
+  resolveConflicts?: boolean;
 }
 
 export interface CompiledPrimitive {
@@ -107,7 +114,16 @@ class NetTable {
   private parent: number[] = [];
   widths: number[] = [];
   paths: string[][] = [];
-  pulls: (0 | 1 | undefined)[] = [];
+  pulls: (NetPull | undefined)[] = [];
+
+  constructor(private readonly resolveConflicts: boolean) {}
+
+  private mergePull(a: NetPull | undefined, b: NetPull | undefined, atPath: string) {
+    if (a === undefined || b === undefined || a === b) return a ?? b;
+    if (!this.resolveConflicts)
+      throw new CompileError('conflicting pull-up and pull-down on one net', atPath);
+    return 'x';
+  }
 
   create(width: number, path: string): number {
     this.parent.push(this.parent.length);
@@ -138,22 +154,16 @@ class NetTable {
           `(${this.paths[ra]![0]} vs ${this.paths[rb]![0]})`,
         atPath,
       );
-    const pa = this.pulls[ra];
-    const pb = this.pulls[rb];
-    if (pa !== undefined && pb !== undefined && pa !== pb)
-      throw new CompileError('conflicting pull-up and pull-down on one net', atPath);
+    const pull = this.mergePull(this.pulls[ra], this.pulls[rb], atPath);
     this.parent[rb] = ra;
     this.paths[ra] = [...this.paths[ra]!, ...this.paths[rb]!];
-    this.pulls[ra] = pa ?? pb;
+    this.pulls[ra] = pull;
     return ra;
   }
 
   setPull(i: number, pull: 0 | 1, atPath: string): void {
     const r = this.find(i);
-    const prev = this.pulls[r];
-    if (prev !== undefined && prev !== pull)
-      throw new CompileError('conflicting pull-up and pull-down on one net', atPath);
-    this.pulls[r] = pull;
+    this.pulls[r] = this.mergePull(this.pulls[r], pull, atPath);
   }
 }
 
@@ -278,8 +288,12 @@ function groupNameOf(circuit: Circuit, group: string | undefined): string {
   return `${found?.name ?? group}/`;
 }
 
-export function compile(top: Board | ChipDef, lib: ChipLibrary): CompiledCircuit {
-  const nets = new NetTable();
+export function compile(
+  top: Board | ChipDef,
+  lib: ChipLibrary,
+  options: CompileOptions = {},
+): CompiledCircuit {
+  const nets = new NetTable(options.resolveConflicts === true);
   const primitives: CompiledPrimitive[] = [];
   const contentsSources: ContentsSource[] = [];
 
@@ -344,7 +358,7 @@ export function compile(top: Board | ChipDef, lib: ChipLibrary): CompiledCircuit
     return `${prim.path}.${outPinOf(d)?.name ?? d.out}`;
   };
   drivers.forEach((ds, i) => {
-    if (ds.length <= 1) return;
+    if (ds.length <= 1 || options.resolveConflicts) return;
     const plain = ds.filter((d) => !isTap(d) && !floats(d));
     if (plain.length === 0 || (plain.length === 1 && !ds.some(isTap))) return;
     // Name the actual driving pins, not the synthetic net (main/n0 means

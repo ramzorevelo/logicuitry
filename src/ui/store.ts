@@ -1,7 +1,7 @@
 import type { LibraryDir } from '../io/platform';
 import { create } from 'zustand';
 
-export type Workbench = 'numbers' | 'circuit' | 'devicelab';
+export type Workbench = 'numbers' | 'circuit' | 'devicelab' | 'states';
 
 interface ShellState {
   workbench: Workbench;
@@ -20,7 +20,9 @@ interface ShellState {
 function initialWorkbench(): Workbench {
   const wb =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('wb') : null;
-  return wb === 'circuit' || wb === 'devicelab' || wb === 'numbers' ? wb : 'numbers';
+  return wb === 'circuit' || wb === 'devicelab' || wb === 'numbers' || wb === 'states'
+    ? wb
+    : 'numbers';
 }
 
 export const useShellStore = create<ShellState>((set) => ({

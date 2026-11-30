@@ -1,5 +1,6 @@
 import type { Lesson } from '../../core/model/types';
 import { migrate } from '../../io/migrations';
+import { repairLesson } from '../../io/validate';
 
 import aluFlags from './alu-flags.lcirl';
 import adders from './adders.lcirl';
@@ -14,20 +15,21 @@ import busComputerProgram from './bus-computer-program.lcirl';
 import cacheHitsAndMisses from './cache-hits-and-misses.lcirl';
 import interleavedMemory from './interleaved-memory.lcirl';
 
-const current = (doc: unknown): unknown => migrate(doc as Record<string, unknown>);
+const current = (doc: unknown): Lesson =>
+  repairLesson(migrate(doc as Record<string, unknown>) as unknown as Lesson).lesson;
 
 /** Lessons bundled with the app, over the example boards they name. */
 export const BUILTIN_LESSONS: readonly Lesson[] = [
-  current(aluFlags) as Lesson,
-  current(adders) as Lesson,
-  current(propagationDelay) as Lesson,
-  current(basicGates) as Lesson,
-  current(deMorgan) as Lesson,
-  current(multiplexers) as Lesson,
-  current(decoders) as Lesson,
-  current(srLatch) as Lesson,
-  current(mooreVsMealy) as Lesson,
-  current(busComputerProgram) as Lesson,
-  current(cacheHitsAndMisses) as Lesson,
-  current(interleavedMemory) as Lesson,
+  current(aluFlags),
+  current(adders),
+  current(propagationDelay),
+  current(basicGates),
+  current(deMorgan),
+  current(multiplexers),
+  current(decoders),
+  current(srLatch),
+  current(mooreVsMealy),
+  current(busComputerProgram),
+  current(cacheHitsAndMisses),
+  current(interleavedMemory),
 ];

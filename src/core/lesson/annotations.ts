@@ -62,6 +62,25 @@ export const deletedAt =
   (old: number): number =>
     old < i ? old : old - 1;
 
+export const insertedRange =
+  (at: number, n: number) =>
+  (old: number): number =>
+    old >= at ? old + n : old;
+
+/** A deleted step maps to the step before the range, as `deletedAt` does. */
+export const deletedRange =
+  (start: number, n: number) =>
+  (old: number): number => {
+    if (old < start) return old;
+    return old < start + n ? start - 1 : old - n;
+  };
+
+/** `order` lists old step indices in their new order. */
+export function permuted(order: readonly number[]) {
+  const at = new Map(order.map((old, i) => [old, i]));
+  return (old: number): number => at.get(old) ?? old;
+}
+
 /** The new index of each old step after moving `from` so it ends up at `to`. */
 export function movedTo(from: number, to: number) {
   return (old: number): number => {

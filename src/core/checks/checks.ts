@@ -29,7 +29,23 @@ export type CheckKind =
   | 'spare'
   | 'compile'
   | 'fight'
-  | 'oscillation';
+  | 'oscillation'
+  | WireDrawingCheckKind
+  | BreadboardCheckKind;
+
+/** Rows about how wires are drawn, found from routed geometry outside core. */
+export type WireDrawingCheckKind = 'underPart' | 'zeroLength';
+
+/** Rows only a breadboard raises. */
+export type BreadboardCheckKind =
+  | 'straddle'
+  | 'backwards'
+  | 'unpowered'
+  | 'joined'
+  | 'ledResistor'
+  | 'buttonFloat'
+  | 'railGap'
+  | 'unseated';
 
 /** One hideable fact: a pin, or a net keyed by its lowest pin. */
 export interface CheckFinding {
@@ -69,9 +85,21 @@ const SEVERITY: Record<CheckKind, CheckSeverity> = {
   float: 'warning',
   fight: 'warning',
   oscillation: 'warning',
+  underPart: 'warning',
   unused: 'info',
+  zeroLength: 'info',
   spare: 'info',
+  straddle: 'error',
+  backwards: 'error',
+  unpowered: 'error',
+  joined: 'error',
+  ledResistor: 'warning',
+  buttonFloat: 'warning',
+  railGap: 'warning',
+  unseated: 'info',
 };
+
+export const checkSeverity = (kind: CheckKind): CheckSeverity => SEVERITY[kind];
 
 const SEVERITY_ORDER: Record<CheckSeverity, number> = { error: 0, warning: 1, info: 2 };
 
@@ -303,13 +331,9 @@ function findingRow(
     case 'spare': {
       const sections = [...new Set(fs.map((x) => x.section!))].sort((a, b) => a - b);
       const def = componentDef(circuit, lib, f.component);
-      const noun = GATE_PRIMITIVES.has(getPackage(def?.id ?? '')?.primitive ?? '')
-        ? 'gate'
-        : 'section';
       return {
         ...base,
-        title: `${name.part(f.component)}: ${noun}${sections.length > 1 ? 's' : ''} ${sections.join(', ')} spare`,
-        detail: 'Inputs open. On a breadboard tie them to VCC or GND.',
+        ...spareText(name.part(f.component), def?.id ?? '', sections),
         components: [f.component],
         wires: [],
         pins: onPins,
@@ -351,6 +375,19 @@ function findingRow(
         pins: onPins,
       };
   }
+}
+
+/** The spare row's wording, shared with the breadboard's. */
+export function spareText(
+  shown: string,
+  part: string,
+  sections: readonly number[],
+): { title: string; detail: string } {
+  const noun = GATE_PRIMITIVES.has(getPackage(part)?.primitive ?? '') ? 'gate' : 'section';
+  return {
+    title: `${shown}: ${noun}${sections.length > 1 ? 's' : ''} ${sections.join(', ')} spare`,
+    detail: 'Inputs open. On a breadboard tie them to VCC or GND.',
+  };
 }
 
 function componentDef(circuit: Circuit, lib: ChipLibrary, id: string) {
@@ -457,6 +494,53 @@ export function oscillationRow(nets: readonly string[]): CheckRow {
     pins: [],
     live: true,
   };
+}
+
+/** One row per kind over the wires the display router left under a body and
+ *  the wires whose ends coincide; none for an empty list. */
+export function wireDrawingRows(
+  underPart: readonly string[],
+  zeroLength: readonly string[],
+): CheckRow[] {
+  const row = (
+    kind: WireDrawingCheckKind,
+    wires: readonly string[],
+    title: string,
+    detail: string,
+  ): CheckRow[] =>
+    wires.length === 0
+      ? []
+      : [
+          {
+            id: kind,
+            kind,
+            severity: SEVERITY[kind],
+            title,
+            detail,
+            keys: [],
+            components: [],
+            wires: [...wires],
+            pins: [],
+          },
+        ];
+  return [
+    ...row(
+      'underPart',
+      underPart,
+      underPart.length === 1
+        ? 'Wire runs under a part'
+        : `${underPart.length} wires run under a part`,
+      'No route clears the parts, so the hidden run is drawn dashed. Move a part or bend the wire.',
+    ),
+    ...row(
+      'zeroLength',
+      zeroLength,
+      zeroLength.length === 1 ? 'Zero-length wire' : `${zeroLength.length} zero-length wires`,
+      zeroLength.length === 1
+        ? 'Its two ends touch. It still connects them, drawn as a dot.'
+        : 'Their two ends touch. They still connect, each drawn as a dot.',
+    ),
+  ];
 }
 
 /** `hiddenChecks` minus keys whose component or pin is gone. A chip whose def

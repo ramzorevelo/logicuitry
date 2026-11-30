@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lcir/breadboard.schema.json",
+  "title": "Logicuitry breadboard (*.lcirbb)",
+  "type": "object",
+  "properties": {
+    "format": { "const": "lcir.breadboard" },
+    "formatVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "boardId": { "type": "string" }
+      },
+      "required": ["file", "boardId"],
+      "additionalProperties": false
+    },
+    "snapshot": { "$ref": "#/$defs/snapshot" },
+    "timing": {
+      "type": "object",
+      "properties": {
+        "mode": { "enum": ["ideal", "datasheet"] },
+        "datasheet": { "enum": ["min", "typ", "max"] },
+        "vendor": { "enum": ["ti", "fairchild"] }
+      },
+      "required": ["mode", "datasheet", "vendor"],
+      "additionalProperties": false
+    },
+    "boards": { "type": "array", "items": { "$ref": "#/$defs/bbBoard" } },
+    "parts": { "type": "array", "items": { "$ref": "#/$defs/part" } },
+    "jumpers": { "type": "array", "items": { "$ref": "#/$defs/jumper" } },
+    "hiddenChecks": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "zoom": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "required": ["x", "y", "zoom"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "id",
+    "name",
+    "source",
+    "snapshot",
+    "timing",
+    "boards",
+    "parts",
+    "jumpers",
+    "view"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "rowLetter": { "enum": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] },
+    "holeRow": {
+      "enum": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "T-", "T+", "B+", "B-"]
+    },
+    "hole": {
+      "type": "object",
+      "properties": {
+        "board": { "type": "string", "minLength": 1 },
+        "col": { "type": "integer", "minimum": 1 },
+        "row": { "$ref": "#/$defs/holeRow" }
+      },
+      "required": ["board", "col", "row"],
+      "additionalProperties": false
+    },
+    "holePair": {
+      "type": "array",
+      "prefixItems": [{ "$ref": "#/$defs/hole" }, { "$ref": "#/$defs/hole" }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "rot": { "enum": [0, 180] },
+    "bbBoard": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "size": { "enum": ["half", "full"] },
+        "at": { "$ref": "common.schema.json#/$defs/point" },
+        "railGap": { "type": "boolean" }
+      },
+      "required": ["id", "size", "at"],
+      "additionalProperties": false
+    },
+    "jumper": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "a": { "$ref": "#/$defs/hole" },
+        "b": { "$ref": "#/$defs/hole" },
+        "bends": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/point" } },
+        "color": { "enum": ["red", "black", "blue", "green", "yellow", "orange", "white"] }
+      },
+      "required": ["id", "a", "b", "bends", "color"],
+      "additionalProperties": false
+    },
+    "part": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "const": "dip" },
+            "part": { "type": "string", "minLength": 1 },
+            "seat": {
+              "type": "object",
+              "properties": {
+                "board": { "type": "string", "minLength": 1 },
+                "col": { "type": "integer", "minimum": 1 },
+                "rows": {
+                  "type": "array",
+                  "prefixItems": [{ "$ref": "#/$defs/rowLetter" }, { "$ref": "#/$defs/rowLetter" }],
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "rot": { "$ref": "#/$defs/rot" }
+              },
+              "required": ["board", "col", "rows", "rot"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["id", "kind", "part"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "const": "switch" },
+            "seat": {
+              "type": "object",
+              "properties": {
+                "board": { "type": "string", "minLength": 1 },
+                "col": { "type": "integer", "minimum": 1 },
+                "row": { "$ref": "#/$defs/holeRow" },
+                "rot": { "$ref": "#/$defs/rot" }
+              },
+              "required": ["board", "col", "row", "rot"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["id", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "const": "led" },
+            "color": { "type": "string", "minLength": 1 },
+            "legs": { "$ref": "#/$defs/holePair" }
+          },
+          "required": ["id", "kind", "color"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "const": "button" },
+            "legs": { "$ref": "#/$defs/holePair" }
+          },
+          "required": ["id", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "const": "resistor" },
+            "ohms": { "type": "number", "exclusiveMinimum": 0 },
+            "legs": { "$ref": "#/$defs/holePair" }
+          },
+          "required": ["id", "kind", "ohms"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "part": { "type": "string", "minLength": 1 },
+        "pin": { "type": "string", "minLength": 1 }
+      },
+      "required": ["part", "pin"],
+      "additionalProperties": false
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "kind": { "enum": ["dip", "switch", "led", "button"] },
+              "part": { "type": "string" },
+              "color": { "type": "string" },
+              "from": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["id", "kind", "from"],
+            "additionalProperties": false
+          }
+        },
+        "nets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+              "rail": { "enum": ["VCC", "GND"] }
+            },
+            "required": ["name", "endpoints"],
+            "additionalProperties": false
+          }
+        },
+        "packing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "dip": { "type": "string", "minLength": 1 },
+              "section": { "type": "integer", "minimum": 1 }
+            },
+            "required": ["path", "dip", "section"],
+            "additionalProperties": false
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string" }
+            },
+            "required": ["path", "reason"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["parts", "nets", "packing", "skipped"],
+      "additionalProperties": false
+    }
+  }
+}

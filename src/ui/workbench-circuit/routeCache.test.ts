@@ -3,7 +3,14 @@ import type { ChipDef, ChipLibrary, Circuit } from '../../core/model/types';
 import { EXAMPLES } from '../../examples/index';
 import { builtinChipLibrary } from '../../core/parts/packages';
 import { makeTestTheme } from '../../render/theme.fixture';
-import { circuitRoutes, componentGeometry, endResolver, previewRoutes } from './routeCache';
+import {
+  circuitRouting,
+  circuitRoutes,
+  componentGeometry,
+  endResolver,
+  previewRouting,
+  previewRoutes,
+} from './routeCache';
 import { computeWireRoutes, polylineCrossesAny } from './wireGeom';
 import { symbolBounds } from '../../render/glyphs/symbol';
 import '../../core/sim/primitives/registry';
@@ -32,6 +39,13 @@ describe('routeCache', () => {
     );
     const direct = computeWireRoutes(board.wires, endResolver(board, lib, theme), bounds, g);
     expect([...circuitRoutes(board, lib, theme, g)]).toEqual([...direct]);
+  });
+
+  it('memoises the unclear set with the routes, and hands an unchanged preview the committed one', () => {
+    const routing = circuitRouting(board, lib, theme, g);
+    expect(routing.routes).toBe(circuitRoutes(board, lib, theme, g));
+    expect(circuitRouting(board, lib, theme, g)).toBe(routing);
+    expect(previewRouting({ ...board }, board, lib, theme, g)).toBe(routing);
   });
 
   it('reuses the result while every input array is the same', () => {

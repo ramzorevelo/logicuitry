@@ -3,6 +3,7 @@ import { useCircuitStore } from '../workbench-circuit/circuitStore';
 import { EXAMPLES } from '../../examples';
 import type { ChipDef } from '../../core/model/types';
 import type { DocFile } from '../../io/platform';
+import { useShellStore } from '../store';
 import { openChipFiles } from './openChips';
 
 const st = () => useCircuitStore.getState();
@@ -47,6 +48,12 @@ describe('openChipFiles', () => {
     expect(failed).toEqual([]);
     expect(opened.sort()).toEqual(['Half copy', 'Two halves']);
     expect(st().chipLib.has('two-halves')).toBe(true);
+  });
+
+  it('brings Circuit to the front, where the chip tab opens', () => {
+    useShellStore.getState().setWorkbench('numbers');
+    openChipFiles([{ def: { ...halfAdder, id: 'half-b' }, file: file('h.lcirc') }], []);
+    expect(useShellStore.getState().workbench).toBe('circuit');
   });
 
   it('reports the second file when the same chip is picked twice', () => {

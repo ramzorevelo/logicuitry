@@ -557,6 +557,7 @@
     },
     {
       "id": "w23",
+      "busLabelT": 0.3,
       "a": {
         "kind": "junction",
         "junction": "j5"
@@ -589,6 +590,7 @@
     },
     {
       "id": "w5",
+      "busLabelT": 0.4,
       "a": {
         "kind": "pin",
         "component": "u1",
@@ -679,6 +681,7 @@
     },
     {
       "id": "w8",
+      "busLabelT": 0.55,
       "a": {
         "kind": "pin",
         "component": "mux",

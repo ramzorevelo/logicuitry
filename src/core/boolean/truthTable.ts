@@ -132,6 +132,13 @@ function refuseStoredState(
   }
 }
 
+export interface TruthTableOptions {
+  /** Terminals seeded like inputs but held at one level on every row; not table variables. */
+  held?: readonly { path: string; value: 0 | 1 }[];
+  /** Seeded output net -> seeded net it complements each row: a cut flip-flop's qn follows its q. */
+  complements?: ReadonlyMap<number, number>;
+}
+
 /**
  * Builds the full truth table for `outputPaths` as a function of `inputPaths`,
  * one row per assignment of 1-bit values to the inputs, MSB-first (row 0 =
@@ -141,6 +148,7 @@ export function buildTruthTable(
   circuit: CompiledCircuit,
   inputPaths: readonly string[],
   outputPaths: readonly string[],
+  options: TruthTableOptions = {},
 ): TruthTable {
   if (inputPaths.length === 0) throw new RangeError('truth table needs at least one input');
   if (inputPaths.length > MAX_TABLE_INPUTS)
@@ -161,13 +169,17 @@ export function buildTruthTable(
     return { net, bit };
   };
   const inputCols = inputPaths.map((p) => resolveCol(p, resolveInputNet, 'input'));
+  const heldCols = (options.held ?? []).map((h) => ({
+    ...resolveCol(h.path, resolveInputNet, 'input'),
+    value: h.value,
+  }));
   const outputCols = outputPaths.map((p) => resolveCol(p, resolveOutputNet, 'output'));
   // Seed exactly the primitives behind inputPaths (not just kind 'input'):
   // a toggle/button used as a table input must be driven by the row bits,
   // never evaluated from its own initial state. Pure-label terminals have no
   // primitive to skip; their net is driven directly below.
   const seeded = new Set(
-    inputPaths
+    [...inputPaths, ...(options.held ?? []).map((h) => h.path)]
       .map((p) => circuit.pathToPrimitive.get(parseBitPath(p).base))
       .filter((i): i is number => i !== undefined),
   );
@@ -183,12 +195,17 @@ export function buildTruthTable(
     // Bit columns sharing one wide net accumulate into a single driven value;
     // bits of a seeded net not addressed by any column are held at 0.
     const acc = new Map<number, number>();
+    for (const c of heldCols) acc.set(c.net, (acc.get(c.net) ?? 0) | (c.value << c.bit));
     inputCols.forEach((c, i) => {
       const bit = (r >> (inputPaths.length - 1 - i)) & 1;
       acc.set(c.net, (acc.get(c.net) ?? 0) | (bit << c.bit));
     });
     const driven = new Map<number, BusValue>();
     for (const [net, v] of acc) driven.set(net, bv.known(v, circuit.nets[net]!.width));
+    for (const [out, from] of options.complements ?? []) {
+      const v = driven.get(from);
+      if (v) driven.set(out, bv.not(v, circuit.nets[out]!.width));
+    }
     const resolved = evaluateNets(circuit, driven, seeded);
     rows.push(
       outputCols.map((c) => {

@@ -52,6 +52,41 @@
      (~3000K) so it reads against a pale ground, which its fill cannot. */
   --led-white-glow: #ffd9a0;
 
+  /* Breadboard view. Physical colours: a red wire is red in every theme, the
+     board and its outlines are what move for a dark ground. */
+  --bb-body: #f7f8fb;
+  --bb-edge: #c9cfe0;
+  --bb-hole: #3a4058;
+  --bb-channel: #e1e5ef;
+  --bb-pos: #d23a32;
+  --bb-neg: #2f63c9;
+  --bb-print: #8c92a8;
+  /* Outline of every wire sheath, so a black wire reads on a dark ground. */
+  --bb-jumper-edge: rgba(17, 21, 40, 0.45);
+  --bb-lead: #a9afbd;
+  --bb-chip-body: #24262e;
+  --bb-chip-rim: #464a57;
+  --bb-chip-print: #e9ebf2;
+  --bb-knob: #c9ccd6;
+  --bb-ratsnest: #b0168a;
+  --bb-invalid: #b3261e;
+  --bb-glow-alpha: 0.55;
+  --bb-resistor: #d9c39a;
+  --bb-resistor-edge: #8a7550;
+  --bb-wire-red: #d8332a;
+  --bb-wire-black: #25272f;
+  --bb-wire-blue: #2f6fd6;
+  --bb-wire-green: #2f9e4f;
+  --bb-wire-yellow: #e0b81c;
+  --bb-wire-orange: #e8791d;
+  --bb-wire-white: #eef0f5;
+  /* Resistor bands the wire colours do not cover. */
+  --bb-band-brown: #7a4a1e;
+  --bb-band-violet: #7a3fb0;
+  --bb-band-grey: #8a8e99;
+  --bb-band-gold: #c9a43a;
+  --bb-band-silver: #b9bcc6;
+
   /* K-map group palette: 8 categorical strokes, Okabe-Ito-derived, validated
      colorblind-safe against --surface per theme (dataviz six checks). */
   --kmap-g1: #0072b2;
@@ -165,6 +200,21 @@
   --kmap-g7: #3b9ec9;
   --kmap-g8: #ba6a5f;
   --group-fill-alpha: 0.1;
+  --bb-body: #1b2238;
+  --bb-edge: #2c3552;
+  --bb-hole: #070a14;
+  --bb-channel: #121829;
+  --bb-pos: #ff6b5f;
+  --bb-neg: #6f9bff;
+  --bb-print: #6a7392;
+  --bb-jumper-edge: rgba(233, 237, 248, 0.5);
+  --bb-lead: #8a90a0;
+  --bb-chip-body: #0d0f15;
+  --bb-chip-rim: #5a6072;
+  --bb-chip-print: #d8dbe6;
+  --bb-ratsnest: #ff6ad5;
+  --bb-invalid: #ff7a6e;
+  --bb-glow-alpha: 0.7;
 }
 
 /* --- Character themes. Palettes are eyedropped from every reference frame in
@@ -282,6 +332,21 @@
   --kmap-g7: #3b9ec9;
   --kmap-g8: #ba6a5f;
   --group-fill-alpha: 0.1;
+  --bb-body: #1b2238;
+  --bb-edge: #2c3552;
+  --bb-hole: #070a14;
+  --bb-channel: #121829;
+  --bb-pos: #ff6b5f;
+  --bb-neg: #6f9bff;
+  --bb-print: #6a7392;
+  --bb-jumper-edge: rgba(233, 237, 248, 0.5);
+  --bb-lead: #8a90a0;
+  --bb-chip-body: #0d0f15;
+  --bb-chip-rim: #5a6072;
+  --bb-chip-print: #d8dbe6;
+  --bb-ratsnest: #ff6ad5;
+  --bb-invalid: #ff7a6e;
+  --bb-glow-alpha: 0.7;
 
   --display-font: 'Chakra Petch', var(--font-ui);
   --chrome-radius: 0px;
@@ -321,6 +386,21 @@
   --kmap-g7: #3b9ec9;
   --kmap-g8: #ba6a5f;
   --group-fill-alpha: 0.1;
+  --bb-body: #1b2238;
+  --bb-edge: #2c3552;
+  --bb-hole: #070a14;
+  --bb-channel: #121829;
+  --bb-pos: #ff6b5f;
+  --bb-neg: #6f9bff;
+  --bb-print: #6a7392;
+  --bb-jumper-edge: rgba(233, 237, 248, 0.5);
+  --bb-lead: #8a90a0;
+  --bb-chip-body: #0d0f15;
+  --bb-chip-rim: #5a6072;
+  --bb-chip-print: #d8dbe6;
+  --bb-ratsnest: #ff6ad5;
+  --bb-invalid: #ff7a6e;
+  --bb-glow-alpha: 0.7;
 
   --display-font: 'Chakra Petch', var(--font-ui);
   --chrome-radius: 0px;

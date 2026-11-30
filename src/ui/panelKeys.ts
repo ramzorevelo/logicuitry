@@ -35,6 +35,29 @@ export function isPanelKeyTarget(target: KeyTarget | null, key: string): boolean
   return tag === 'BUTTON' && !!target.closest(PANELS);
 }
 
+/** Where arrows already mean something: a panel's cursor, a menu, a list, a dialog. */
+const ARROW_OWNERS = [
+  PANELS,
+  '.analyze-drawer',
+  '.lesson-steps',
+  '.memory-card',
+  '[role="menubar"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="tablist"]',
+  '[role="grid"]',
+  '[role="dialog"]',
+].join(', ');
+
+/** Arrows nudge the board selection only from the board itself (focus on the
+ *  page body) or from a plain button, which has no arrow behaviour of its own. */
+export function isNudgeTarget(target: KeyTarget | null): boolean {
+  const tag = target?.tagName?.toUpperCase();
+  if (!tag || tag === 'BODY' || tag === 'HTML') return true;
+  if (tag !== 'BUTTON') return false;
+  return !target?.closest?.(ARROW_OWNERS);
+}
+
 /** True when a window keydown handler should leave the event alone. */
 export function keyBelongsElsewhere(e: {
   defaultPrevented: boolean;

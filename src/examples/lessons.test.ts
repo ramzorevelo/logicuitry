@@ -16,6 +16,16 @@ describe('built-in lessons', () => {
         expect(doc.format).toBe('lcir.lesson');
       });
 
+      it('is current, every predict directly followed by its answer', () => {
+        expect(lesson.formatVersion).toBe(6);
+        const kinds = lesson.steps.map((s) => s.kind);
+        kinds.forEach((k, i) => {
+          if (k === 'predict') expect(kinds[i + 1], `step ${i + 1}`).toBe('answer');
+          if (k === 'answer') expect(kinds[i - 1], `step ${i + 1}`).toBe('predict');
+        });
+        expect(parseDocument(JSON.stringify(lesson))).toEqual(lesson);
+      });
+
       const example = EXAMPLES.find((e) => e.id === lesson.board);
 
       it('keeps Markdown out of choices, which show as plain text', () => {

@@ -18,7 +18,7 @@ const stepWith = (prose: string, ...annots: LessonAnnotation[]): LessonStep => (
 });
 const lessonOf = (...steps: LessonStep[]): Lesson => ({
   format: 'lcir.lesson',
-  formatVersion: 5,
+  formatVersion: 6,
   id: 'l',
   title: 'L',
   workbench: 'circuit',
@@ -105,14 +105,14 @@ describe('until across step edits', () => {
       prose: 'Q',
       actions: [],
       choices: [],
-      answer: 'A',
       revealFreely: true,
       notes: 'n',
       narr: { at: 'caption' },
       annots: [note('n1')],
     };
-    const { step } = setStepKind(predict, 'narrate');
-    expect(step).toEqual({
+    const answer: LessonStep = { kind: 'answer', prose: 'A', actions: [] };
+    const out = setStepKind(lessonOf(predict, answer), 0, 'narrate');
+    expect(out.steps[0]).toEqual({
       kind: 'narrate',
       prose: 'Q',
       actions: [],
@@ -120,6 +120,53 @@ describe('until across step edits', () => {
       narr: { at: 'caption' },
       annots: [note('n1')],
     });
+  });
+});
+
+describe('untils through pair edits', () => {
+  const predict = (prose: string, ...annots: LessonAnnotation[]): LessonStep => ({
+    ...stepWith(prose, ...annots),
+    kind: 'predict',
+    choices: [],
+  });
+  const answer = (prose: string, ...annots: LessonAnnotation[]): LessonStep => ({
+    ...stepWith(prose, ...annots),
+    kind: 'answer',
+  });
+  // s0 (a through 3), p1 and a2 (b on p1 through a2), s3 (c through 4), s4.
+  const paired = lessonOf(
+    stepWith('s0', note('a', 3)),
+    predict('p1', note('b', 2)),
+    answer('a2'),
+    stepWith('s3', note('c', 4)),
+    stepWith('s4'),
+  );
+
+  it('inserting a predict shifts later untils by two', () => {
+    const out = insertStep(paired, 1, newStep('predict'));
+    expect(spans(out)).toEqual(['a@0..5', 'b@3..4', 'c@5..6']);
+  });
+
+  it('deleting a pair pulls untils back, one that ended inside it to the step before', () => {
+    const l = lessonOf(stepWith('s0', note('a', 2)), predict('p1'), answer('a2'), stepWith('s3'));
+    expect(spans(deleteStep(l, 1)!)).toEqual(['a@0..0']);
+    expect(spans(deleteStep(paired, 2)!)).toEqual(['a@0..1', 'c@1..2']);
+  });
+
+  it('duplicating a pair copies a note that ended inside it, shifted with the copy', () => {
+    const out = duplicateStep(paired, 1);
+    expect(spans(out)).toEqual(['a@0..5', 'b@1..2', 'n1@3..4', 'c@5..6']);
+  });
+
+  it('moving a pair keeps each until on the same step', () => {
+    const out = moveStep(paired, 1, 2);
+    expect(out.steps.map((s) => s.prose)).toEqual(['s0', 's3', 'p1', 'a2', 's4']);
+    expect(spans(out)).toEqual(['a@0..1', 'c@1..4', 'b@2..3']);
+  });
+
+  it('narrate to predict shifts later untils past the new answer', () => {
+    const out = setStepKind(lessonOf(stepWith('s0', note('a', 1)), stepWith('s1')), 0, 'predict');
+    expect(spans(out)).toEqual(['a@0..2']);
   });
 });
 

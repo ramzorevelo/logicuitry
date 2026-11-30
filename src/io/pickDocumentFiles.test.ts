@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   MAX_DOC_BYTES,
+  UNREADABLE_ON_PHONE,
+  pickDocumentFile as pickOneBrowser,
   pickDocumentFiles as pickBrowser,
   pickSavePath,
   readDocFile,
@@ -29,7 +31,7 @@ describe('pickDocumentFiles (browser, picker)', () => {
     vi.stubGlobal('window', { showOpenFilePicker });
     await expect(pickBrowser()).resolves.toEqual(handles);
     expect(showOpenFilePicker.mock.calls[0]![0].multiple).toBe(true);
-    expect(showOpenFilePicker.mock.calls[0]![0].types).toHaveLength(3);
+    expect(showOpenFilePicker.mock.calls[0]![0].types).toHaveLength(5);
   });
 
   it('narrows the types to the accepted extensions', async () => {
@@ -52,6 +54,19 @@ describe('pickDocumentFiles (browser, picker)', () => {
     const showOpenFilePicker = vi.fn().mockRejectedValue(new DOMException('', 'AbortError'));
     vi.stubGlobal('window', { showOpenFilePicker });
     await expect(pickBrowser()).resolves.toEqual([]);
+  });
+
+  it('rethrows a picker failure that is not a cancel, so the caller can show it', async () => {
+    const failure = new DOMException('blocked', 'NotAllowedError');
+    vi.stubGlobal('window', { showOpenFilePicker: vi.fn().mockRejectedValue(failure) });
+    await expect(pickBrowser()).rejects.toBe(failure);
+    await expect(pickOneBrowser()).rejects.toBe(failure);
+  });
+
+  it('resolves pickDocumentFile to undefined when dismissed', async () => {
+    const showOpenFilePicker = vi.fn().mockRejectedValue(new DOMException('', 'AbortError'));
+    vi.stubGlobal('window', { showOpenFilePicker });
+    await expect(pickOneBrowser()).resolves.toBeUndefined();
   });
 });
 
@@ -133,6 +148,33 @@ describe('readDocFile', () => {
 
   it('reads a file under the cap', async () => {
     await expect(readDocFile(new File(['{}'], 'a.lcirb'))).resolves.toBe('{}');
+  });
+
+  const unreadableHandle = (name: string) =>
+    ({ getFile: () => Promise.reject(new DOMException('', name)) }) as never;
+
+  it('says how to recover when a phone cannot read the picked file', async () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    await expect(readDocFile(unreadableHandle('NotFoundError'))).rejects.toThrow(
+      UNREADABLE_ON_PHONE,
+    );
+    await expect(readDocFile(unreadableHandle('NotReadableError'))).rejects.toThrow(
+      UNREADABLE_ON_PHONE,
+    );
+  });
+
+  it('gives the same hint when the read itself fails after getFile', async () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    const blob = { size: 10, text: () => Promise.reject(new DOMException('', 'NotReadableError')) };
+    const handle = { getFile: async () => blob } as never;
+    await expect(readDocFile(handle)).rejects.toThrow(UNREADABLE_ON_PHONE);
+  });
+
+  it('keeps the original error on desktop, where not found means the file moved', async () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    await expect(readDocFile(unreadableHandle('NotFoundError'))).rejects.toMatchObject({
+      name: 'NotFoundError',
+    });
   });
 });
 

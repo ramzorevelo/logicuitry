@@ -31,6 +31,8 @@ export function cloneCircuit(c: Circuit): Circuit {
     ...('sequence' in c && c.sequence ? { sequence: c.sequence } : {}),
     // Replaced whole on every Set, never mutated, so sharing it is safe too.
     ...('challenge' in c && c.challenge ? { challenge: c.challenge } : {}),
+    // Records are replaced whole as well.
+    ...('stateMachines' in c && c.stateMachines ? { stateMachines: c.stateMachines } : {}),
   };
 }
 

@@ -1,7 +1,7 @@
 import type { Lesson, LessonStep } from '../model/types';
-import { firingOrder, type LessonBoardView } from './plan';
+import type { LessonBoardView } from './plan';
 
-/** `input`: a switch a row sets to a new value. Badges show only some reasons. */
+/** `input`: a switch a row or inputs action sets to a new value. Badges show only some reasons. */
 export type TouchReason = 'input' | 'highlight' | 'callout' | 'narration';
 
 export interface StepTouch {
@@ -17,9 +17,9 @@ export interface TouchIndex {
 }
 
 /**
- * Which parts each step touches. A row counts only the inputs it moves from
- * the value an earlier row left; before any row the saved switch values are
- * unknown here, so the first row touches every input it sets.
+ * Which parts each step touches. A row or inputs action counts only the
+ * inputs it moves from the value an earlier one left; the saved switch values
+ * are unknown here, so the first to set an input touches it.
  */
 export function touchIndex(lesson: Lesson, board: LessonBoardView): TouchIndex {
   const last = new Map<string, number>();
@@ -46,25 +46,24 @@ export function touchIndex(lesson: Lesson, board: LessonBoardView): TouchIndex {
   return { byStep, byPart };
 }
 
-/** Inputs a step's rows move, updating `last` as the board would. */
+/** Inputs a step's rows and inputs actions move, updating `last` as the board would. */
 function movedInputs(
   step: LessonStep,
   board: LessonBoardView,
   last: Map<string, number>,
 ): string[] {
-  const seq = board.sequence;
-  if (!seq) return [];
   const moved: string[] = [];
-  for (const a of firingOrder(step)) {
-    if (a.kind !== 'row') continue;
+  const setTo = (id: string, value: number | undefined): void => {
+    if (value === undefined || last.get(id) === value) return;
+    last.set(id, value);
+    if (!moved.includes(id)) moved.push(id);
+  };
+  const seq = board.sequence;
+  for (const a of step.actions) {
+    if (a.kind === 'inputs') for (const [id, value] of Object.entries(a.set)) setTo(id, value);
+    if (a.kind !== 'row' || !seq) continue;
     const row = seq.rows[a.index];
-    if (!row) continue;
-    seq.inputs.forEach((id, j) => {
-      const value = row.set[j];
-      if (value === undefined || last.get(id) === value) return;
-      last.set(id, value);
-      if (!moved.includes(id)) moved.push(id);
-    });
+    if (row) seq.inputs.forEach((id, j) => setTo(id, row.set[j]));
   }
   return moved;
 }

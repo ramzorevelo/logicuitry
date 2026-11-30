@@ -15,6 +15,7 @@ import type {
 import {
   drawStubBusBadge,
   captionAwareBounds,
+  nameFrameBounds,
   captionPad,
   glyphBodyName,
   oneLine,
@@ -56,6 +57,7 @@ import type { Params } from '../../core/sim/primitives/types';
 import { contactToGround, spdtPosition, type Throw } from '../../core/sim/primitives/stimulus';
 import {
   busLabelGeometry,
+  busMarkedWires,
   pinKeysOfWires,
   shouldShowPinBusBadge,
   type BusBadgeContext,
@@ -79,7 +81,14 @@ import {
   type SignalState,
   type Theme,
 } from '../../render/theme';
-import { pinExitSide, pointAlongPolyline, routeAvoiding, routeOrthogonal } from './wireGeom';
+import {
+  clipPolylineToRect,
+  isZeroLength,
+  pinExitSide,
+  pointAlongPolyline,
+  routeAvoiding,
+  routeOrthogonal,
+} from './wireGeom';
 import type { Expr } from '../../core/boolean/expr';
 import { exprFont, exprTextHeight, layoutExprText, paintExprText } from '../../render/exprText';
 import { GHOST_ALPHA } from '../../render/ghostPreview';
@@ -89,7 +98,13 @@ import {
   drawWithGlyphBudget,
   fitGlyphCacheTo,
 } from '../../render/glyphCache';
-import { circuitRoutes, componentGeometry, endResolver, previewRoutes } from './routeCache';
+import {
+  circuitRouting,
+  circuitRoutes,
+  componentGeometry,
+  endResolver,
+  previewRouting,
+} from './routeCache';
 import { wireDisplayInfo } from './wireDisplay';
 import { resolveLod, type LodLevel } from '../../render/lod';
 import { paintEmphasis } from '../../render/glyphs/relief';
@@ -335,9 +350,9 @@ function drawBoard(ctx: CanvasRenderingContext2D, theme: Theme, p: RenderParams)
   theme = { ...theme, lod: resolveLod(p.lod, vp.zoom, p.board.components.length) };
 
   const geo = componentGeometry(p.board.components, p.chipLib, baseTheme);
-  const routes = p.routeBase
-    ? previewRoutes(p.board, p.routeBase, p.chipLib, baseTheme, p.grid)
-    : circuitRoutes(p.board, p.chipLib, baseTheme, p.grid);
+  const { routes, unclear } = p.routeBase
+    ? previewRouting(p.board, p.routeBase, p.chipLib, baseTheme, p.grid)
+    : circuitRouting(p.board, p.chipLib, baseTheme, p.grid);
 
   // Group borders go down first, so every wire and body draws over them: the
   // border says "these belong together", it is not part of the circuit.
@@ -362,6 +377,12 @@ function drawBoard(ctx: CanvasRenderingContext2D, theme: Theme, p: RenderParams)
   const inView = (r: Rect, pad: number) => rectsIntersect(inflateRect(r, pad), view);
   const wirePad = WIRE_CULL_GRIDS * theme.gridSchematic + theme.strokes.wire * 8;
 
+  const marked = busMarkedWires(
+    p.board.wires,
+    (id) => routes.get(id),
+    (w) => (display.get(w.id)?.width ?? 1) > 1,
+    theme.gridSchematic,
+  );
   for (const wire of p.board.wires) {
     const a = resolveEnd(wire.a);
     const b = resolveEnd(wire.b);
@@ -402,8 +423,11 @@ function drawBoard(ctx: CanvasRenderingContext2D, theme: Theme, p: RenderParams)
       ctx.stroke();
       ctx.restore();
     }
-    drawWire(ctx, theme, pts, state, busWidth, false, attachedEnds(wire), sheath);
-    if (busWidth > 1 && pts.length >= 2) {
+    // Abutting pins: a zero stroke draws nothing, so the join shows as a junction would.
+    const point = isZeroLength(pts);
+    if (point) drawJunction(ctx, theme, pts[0]!);
+    else drawWire(ctx, theme, pts, state, busWidth, false, attachedEnds(wire), sheath);
+    if (busWidth > 1 && !point && marked.has(wire.id)) {
       // Bus-width slash + bit-count badge, oriented along the wire's local direction at its
       // arc-length midpoint so a bent bus wire still reads correctly.
       const at = pointAlongPolyline(pts, wire.busLabelT ?? 0.5);
@@ -454,8 +478,13 @@ function drawBoard(ctx: CanvasRenderingContext2D, theme: Theme, p: RenderParams)
       // weight, so it reads as feedback and not as a new selection.
       ctx.globalAlpha = blocked > 0 ? 0.35 + 0.5 * blocked : p.lifted ? 0.7 : 0.35;
       ctx.beginPath();
-      ctx.moveTo(pts[0]!.x, pts[0]!.y);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y);
+      if (point) {
+        ctx.lineWidth = theme.strokes.wire * 2;
+        ctx.arc(pts[0]!.x, pts[0]!.y, theme.gridSchematic * 0.6, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(pts[0]!.x, pts[0]!.y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y);
+      }
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -566,6 +595,8 @@ function drawBoard(ctx: CanvasRenderingContext2D, theme: Theme, p: RenderParams)
     drawSubExpressions(ctx, theme, p.subExpressions, geo);
 
   if (p.checkMarkers) drawCheckMarkers(ctx, theme, p.checkMarkers, geo, inView);
+
+  if (unclear.size) drawHiddenRuns(ctx, theme, unclear, routes, geo, (r) => inView(r, wirePad));
 
   if (p.ghost) {
     ctx.globalAlpha = GHOST_ALPHA;
@@ -755,6 +786,39 @@ function drawSubExpressions(
     ctx.globalAlpha = 1;
     paintExprText(ctx, theme, layout, x, y, fontPx, theme.colors.accent);
   }
+}
+
+/** The runs of wires the router could not clear, where a body hides them:
+ *  dashed on top, so a wire under a part is never mistaken for no wire. */
+function drawHiddenRuns(
+  ctx: CanvasRenderingContext2D,
+  theme: Theme,
+  unclear: ReadonlySet<string>,
+  routes: ReadonlyMap<string, Vec2[]>,
+  geo: ReadonlyMap<string, Geo>,
+  inView: (r: Rect) => boolean,
+): void {
+  ctx.save();
+  ctx.strokeStyle = theme.colors.warn;
+  ctx.lineWidth = theme.strokes.wire * 1.5;
+  ctx.lineCap = 'butt';
+  ctx.setLineDash([theme.gridSchematic * 0.5, theme.gridSchematic * 0.35]);
+  ctx.beginPath();
+  for (const id of unclear) {
+    const pts = routes.get(id);
+    if (!pts) continue;
+    const box = polylineBounds(pts);
+    if (!inView(box)) continue;
+    for (const { bounds } of geo.values()) {
+      if (!rectsIntersect(bounds, box)) continue;
+      for (const [a, b] of clipPolylineToRect(pts, bounds)) {
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawCheckMarkers(
@@ -996,6 +1060,22 @@ export function groupWirePoints(
   return out;
 }
 
+/** Member bounds for `groupRects`: the body plus the room its name draws in,
+ *  so a switch's name on its left or an LED's on its right stays inside the
+ *  border. Every caller of `groupRects` goes through this to agree. */
+export function groupMemberBounds(
+  board: Circuit,
+  geoOf: (id: string) => { bounds: Rect; pins: ReadonlyMap<string, Vec2> } | undefined,
+  theme: Theme,
+): (id: string) => Rect | undefined {
+  const byId = new Map(board.components.map((c) => [c.id, c]));
+  return (id) => {
+    const geo = geoOf(id);
+    const c = byId.get(id);
+    return geo && c ? nameFrameBounds(c, geo, theme) : geo?.bounds;
+  };
+}
+
 /** Height of a group's name above its border, in grid units. */
 const GROUP_NAME_ROOM = 2;
 
@@ -1090,7 +1170,12 @@ function drawGroups(
 ): void {
   if (!board.groups?.length) return;
   const g = theme.gridSchematic;
-  const rects = groupRects(board, (id) => geo.get(id)?.bounds, g, routes);
+  const rects = groupRects(
+    board,
+    groupMemberBounds(board, (id) => geo.get(id), theme),
+    g,
+    routes,
+  );
   ctx.save();
   ctx.font = `${theme.glyphText}px ${theme.fonts.mono}`;
   ctx.textAlign = 'left';

@@ -4,8 +4,8 @@ import type { DocFile } from '../../io/fsAccess';
 import {
   deleteStep,
   duplicateStep,
+  canInsertAt,
   flaggedSteps,
-  hasReveal,
   insertStep,
   lessonWarnings,
   moveStep,
@@ -13,11 +13,12 @@ import {
   playWarningText,
   renumberRows,
   replaceAction,
+  moveOutcomeActionsToAnswer,
   replayPlan,
   rowShift,
   setStepKind,
-  stepOps,
   toggleHighlight,
+  unitRange,
   updateStep,
   type EditableKind,
   lessonBoardViewOf,
@@ -60,8 +61,6 @@ interface LessonEditorState {
   /** Ids a never-saved lesson must avoid; its id and file come from its title at the first save. */
   takenIds: ReadonlySet<string> | null;
   sel: number;
-  /** On a predict step that holds actions back: show the board after the reveal. */
-  afterReveal: boolean;
   pick: PickState | null;
   past: readonly Snapshot[];
   future: readonly Snapshot[];
@@ -93,7 +92,6 @@ interface LessonEditorState {
   assignId: (id: string, fileName: string) => void;
 
   select: (i: number) => void;
-  setAfterReveal: (after: boolean) => void;
   commit: (fn: (lesson: Lesson) => Lesson, sel?: number) => void;
   /** Called on a text box's focus: its first edit becomes one undo step. */
   beginText: () => void;
@@ -101,12 +99,18 @@ interface LessonEditorState {
   undo: () => void;
   redo: () => void;
 
+  /** Inserted after the selected step's unit, so never between a predict and its answer. */
   addStep: (kind: EditableKind) => void;
+  /** Deletes step i's unit; false when it would leave no step. */
   deleteStep: (i: number) => boolean;
   duplicateStep: (i: number) => void;
-  moveStep: (from: number, to: number) => void;
-  /** Returns a notice when held-back rows were moved to the step's open. */
-  setKind: (kind: EditableKind) => string | null;
+  /** Moves step i's unit so its first step lands at `to`; a target inside a pair snaps past it. */
+  moveStep: (i: number, to: number) => void;
+  /** Swaps step i's unit with the unit above (-1) or below (+1). */
+  moveUnit: (i: number, dir: -1 | 1) => void;
+  setKind: (kind: EditableKind) => void;
+  /** The predict step k's Gate steps and Clock pulses move to the start of its answer. */
+  moveOutcomeToAnswer: (k: number) => void;
   updateSelected: (fn: (step: LessonStep) => LessonStep) => void;
 
   beginPick: (action: number) => void;
@@ -130,7 +134,6 @@ const CLOSED = {
   saved: null,
   takenIds: null,
   sel: 0,
-  afterReveal: false,
   pick: null,
   past: [],
   future: [],
@@ -145,10 +148,12 @@ export function lessonDirty(s: Pick<LessonEditorState, 'draft' | 'saved'>): bool
   return s.draft !== null && s.draft !== s.saved;
 }
 
-/** Whether the board shows step k after its reveal: only a step whose reveal changes the board. */
-export function showsAnswer(lesson: Lesson, k: number, afterReveal: boolean): boolean {
-  const step = lesson.steps[k];
-  return !!step && afterReveal && hasReveal(step) && stepOps(step, 'reveal').length > 0;
+/** Where the first step of step i's unit lands when `moveStep` is asked for `to`. */
+function landedStart(steps: readonly LessonStep[], i: number, to: number): number {
+  const [start, end] = unitRange(steps, i);
+  const rest = [...steps.slice(0, start), ...steps.slice(end)];
+  const at = Math.min(to, rest.length);
+  return canInsertAt(rest, at) ? at : at + (to > start ? 1 : -1);
 }
 
 export const useLessonEditorStore = create<LessonEditorState>((set, get) => {
@@ -232,10 +237,8 @@ export const useLessonEditorStore = create<LessonEditorState>((set, get) => {
       if (!draft) return;
       if (pick) get().cancelPick();
       textBase = null;
-      set({ sel: Math.max(0, Math.min(draft.steps.length - 1, i)), afterReveal: false });
+      set({ sel: Math.max(0, Math.min(draft.steps.length - 1, i)) });
     },
-
-    setAfterReveal: (afterReveal) => set({ afterReveal }),
 
     commit: (fn, sel) => {
       if (get().pick) get().finishPick();
@@ -283,7 +286,6 @@ export const useLessonEditorStore = create<LessonEditorState>((set, get) => {
         sel: prev.sel,
         past: past.slice(0, -1),
         future: [...future, { lesson: draft, sel }],
-        afterReveal: false,
       });
     },
 
@@ -298,42 +300,57 @@ export const useLessonEditorStore = create<LessonEditorState>((set, get) => {
         sel: next.sel,
         future: future.slice(0, -1),
         past: pushPast(past, { lesson: draft, sel }),
-        afterReveal: false,
       });
     },
 
     addStep: (kind) => {
-      const at = get().sel + 1;
+      const { draft, sel } = get();
+      if (!draft) return;
+      const at = unitRange(draft.steps, sel)[1];
       get().commit((l) => insertStep(l, at, newStep(kind)), at);
     },
 
     deleteStep: (i) => {
       const draft = get().draft;
       const next = draft && deleteStep(draft, i);
-      if (!next) return false;
+      if (!draft || !next) return false;
+      const [start, end] = unitRange(draft.steps, i);
       const sel = get().sel;
-      get().commit(() => next, sel > i || sel >= next.steps.length ? sel - 1 : sel);
+      const k = sel >= end ? sel - (end - start) : sel >= start ? start : sel;
+      get().commit(() => next, k);
       return true;
     },
 
-    duplicateStep: (i) => get().commit((l) => duplicateStep(l, i), i + 1),
+    duplicateStep: (i) => {
+      const draft = get().draft;
+      if (!draft?.steps[i]) return;
+      const [start, end] = unitRange(draft.steps, i);
+      get().commit((l) => duplicateStep(l, i), i + (end - start));
+    },
 
-    moveStep: (from, to) => get().commit((l) => moveStep(l, from, to), to),
+    moveStep: (i, to) => {
+      const draft = get().draft;
+      if (!draft?.steps[i]) return;
+      const [start] = unitRange(draft.steps, i);
+      const next = moveStep(draft, start, to);
+      if (next === draft) return;
+      get().commit(() => next, landedStart(draft.steps, start, to) + (i - start));
+    },
+
+    moveUnit: (i, dir) => {
+      const draft = get().draft;
+      if (!draft?.steps[i]) return;
+      const [start, end] = unitRange(draft.steps, i);
+      if (dir < 0 ? start === 0 : end >= draft.steps.length) return;
+      get().moveStep(i, start + dir);
+    },
 
     setKind: (kind) => {
       const sel = get().sel;
-      let held = 0;
-      get().commit((l) =>
-        updateStep(l, sel, (s) => {
-          const r = setStepKind(s, kind);
-          held = r.heldRows;
-          return r.step;
-        }),
-      );
-      return held > 0
-        ? 'Narrate steps have no reveal, so held-back rows and pulses now apply when the step opens'
-        : null;
+      get().commit((l) => setStepKind(l, sel, kind));
     },
+
+    moveOutcomeToAnswer: (k) => get().commit((l) => moveOutcomeActionsToAnswer(l, k)),
 
     updateSelected: (fn) => {
       const sel = get().sel;
@@ -392,7 +409,7 @@ export const useLessonEditorStore = create<LessonEditorState>((set, get) => {
       const step = useLessonStore.getState().step;
       useLessonStore.getState().close();
       // Leaving `playing` replays through the subscription; syncBoard dropped its key while playing.
-      set({ playing: false, sel: step, afterReveal: false });
+      set({ playing: false, sel: step });
     },
   };
 });
@@ -409,12 +426,11 @@ function syncBoard(): void {
     replayedSel = null;
     return;
   }
-  const answer = showsAnswer(s.draft, s.sel, s.afterReveal);
-  const plan = replayPlan(s.draft, s.sel, answer);
-  const key = JSON.stringify({ ops: plan.ops, tab: plan.tab ?? null, sel: s.sel, answer });
+  const plan = replayPlan(s.draft, s.sel);
+  const key = JSON.stringify({ ops: plan.ops, tab: plan.tab ?? null, sel: s.sel });
   if (key !== replayed) {
     replayed = key;
-    showStepOnBoard(s.draft, s.sel, answer, { keepDock: replayedSel === s.sel });
+    showStepOnBoard(s.draft, s.sel, { keepDock: replayedSel === s.sel });
     replayedSel = s.sel;
   }
   const pick = s.pick && s.draft.steps[s.sel]?.actions[s.pick.action];
@@ -425,7 +441,6 @@ useLessonEditorStore.subscribe((s, prev) => {
   if (
     s.draft !== prev.draft ||
     s.sel !== prev.sel ||
-    s.afterReveal !== prev.afterReveal ||
     s.pick !== prev.pick ||
     s.playing !== prev.playing
   )

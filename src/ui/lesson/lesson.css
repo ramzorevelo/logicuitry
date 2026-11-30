@@ -113,6 +113,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space-unit) * 1.5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .lesson-panel__chip {
@@ -128,17 +131,57 @@
   font-weight: 600;
 }
 
+/* Not a button: the answer step only shows what was picked. */
+.lesson-panel__chip--static {
+  padding: calc(var(--space-unit) * 1.25) calc(var(--space-unit) * 2);
+  font-size: var(--text-secondary);
+}
+
+.lesson-panel__chip--picked {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 1px;
+}
+
+.lesson-panel__compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: calc(var(--space-unit) * 1.5);
+}
+
+.lesson-panel__cell {
+  display: grid;
+  gap: 2px;
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
+  border: var(--chrome-border);
+  border-radius: var(--chrome-radius);
+  background: var(--surface);
+}
+
+.lesson-panel__cell--right {
+  border-color: var(--ok);
+}
+
+.lesson-panel__cell-label {
+  color: var(--muted);
+  font-size: var(--text-secondary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lesson-panel__cell-value {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lesson-panel__cell--right .lesson-panel__cell-value {
+  color: var(--ok);
+}
+
 .lesson-panel__answer {
   padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
   border-left: 3px solid var(--ok);
   background: var(--paper);
-}
-
-.lesson-panel__withheld {
-  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
-  border-left: 3px solid var(--line);
-  color: var(--muted);
-  font-style: italic;
 }
 
 .lesson-panel__acts {
@@ -163,7 +206,7 @@
 
 .lesson-panel__foot {
   display: grid;
-  grid-template-columns: repeat(3, auto);
+  grid-template-columns: repeat(2, auto);
   justify-content: space-between;
   gap: var(--space-unit);
   padding: calc(var(--space-unit) * 2);
@@ -189,8 +232,8 @@
   font-size: 0.8em;
 }
 
-/* Phone: a bottom sheet under the board and the dock, Back, Reveal and Next one
-   row at the full touch target, since the class is waiting on every press. */
+/* Phone: a bottom sheet under the board and the dock, Back and Next (Reveal on a
+   question) one row at the full touch target, since the class is waiting on every press. */
 .app-shell--compact .lesson-panel {
   width: auto;
   max-height: 40dvh;
@@ -203,7 +246,7 @@
 }
 
 .app-shell--compact .lesson-panel__foot {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
 }
 
 /* Autoplay: status above the buttons, controls below, both full width. */
@@ -385,7 +428,7 @@
   }
 
   .app-shell--compact .lesson-panel__foot {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     padding: var(--space-unit);
   }
 
@@ -403,4 +446,47 @@
     display: inline-flex;
     grid-column: 1 / -1;
   }
+}
+
+/* Over the foot of the board, not beside it: the canvas wrap is never re-parented, so the band
+   cannot take a row of its own. Clicks pass through to the board around the text. */
+.lesson-headline-band {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-unit) * 3);
+  z-index: 4;
+  box-sizing: border-box;
+  max-width: calc(100% - var(--space-unit) * 6);
+  margin: 0;
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 4);
+  transform: translateX(-50%);
+  border: var(--chrome-border);
+  border-radius: var(--chrome-radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 1.75rem / 1.25 var(--font-ui);
+  text-align: center;
+  pointer-events: none;
+}
+
+.lesson-headline-band > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.lesson-panel__headline {
+  margin: 0;
+  color: var(--ink);
+  font: 600 1.25rem / 1.3 var(--font-ui);
+}
+
+/* Clamped inside, not on the grid item: a clipped item adds nothing to its row's minimum, and a
+   full sheet then squeezed the headline to nothing. */
+.lesson-panel__headline > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }

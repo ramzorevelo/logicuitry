@@ -10,6 +10,7 @@ import type {
   Circuit,
   Component,
   Junction,
+  StateMachine,
   Wire,
   Group,
 } from '../../core/model/types';
@@ -21,7 +22,8 @@ export type EntityKind =
   | 'group'
   | 'checks'
   | 'sequence'
-  | 'challenge';
+  | 'challenge'
+  | 'stateMachines';
 
 /** The circuit's silenced checks, as one entity so a hide is one undo step. */
 export interface HiddenChecksEntity {
@@ -52,6 +54,16 @@ export const CHALLENGE_ID = 'challenge';
 
 export type ChallengeHolder = Circuit & { challenge?: Challenge | undefined };
 
+/** A board's state machine records, as one entity: Generate, Update and a rename move them together. */
+export interface StateMachinesEntity {
+  id: typeof STATE_MACHINES_ID;
+  stateMachines: StateMachine[];
+}
+
+export const STATE_MACHINES_ID = 'stateMachines';
+
+export type StateMachinesHolder = Circuit & { stateMachines?: StateMachine[] | undefined };
+
 export type Entity =
   | Component
   | Wire
@@ -59,13 +71,17 @@ export type Entity =
   | Group
   | HiddenChecksEntity
   | SequenceEntity
-  | ChallengeEntity;
+  | ChallengeEntity
+  | StateMachinesEntity;
 
 export interface PickedItem {
   kind: EntityKind;
   id: string;
   before: Entity | null; // null = did not exist (an add)
   after: Entity | null; // null = no longer exists (a delete)
+  /** List positions on each side, so an undone delete returns to its place in the draw order. */
+  beforeIndex?: number;
+  afterIndex?: number;
 }
 
 export interface Command {
@@ -73,8 +89,8 @@ export interface Command {
   items: PickedItem[];
 }
 
-/** value === null deletes the entity by id; otherwise upserts it. */
-export type ApplyFn = (kind: EntityKind, id: string, value: Entity | null) => void;
+/** value === null deletes the entity by id; otherwise upserts it, a new one at `at` when given. */
+export type ApplyFn = (kind: EntityKind, id: string, value: Entity | null, at?: number) => void;
 
 function indexById<T extends { id: string }>(list: readonly T[]): Map<string, T> {
   const map = new Map<string, T>();
@@ -89,6 +105,8 @@ function diffKind(
 ): PickedItem[] {
   const beforeMap = indexById(before);
   const afterMap = indexById(after);
+  const beforeAt = new Map(before.map((e, i) => [e.id, i]));
+  const afterAt = new Map(after.map((e, i) => [e.id, i]));
   const ids = new Set<string>([...beforeMap.keys(), ...afterMap.keys()]);
   const items: PickedItem[] = [];
   for (const id of ids) {
@@ -96,7 +114,14 @@ function diffKind(
     const a = afterMap.get(id) ?? null;
     // Unchanged entities contribute nothing to the command.
     if (b && a && JSON.stringify(b) === JSON.stringify(a)) continue;
-    items.push({ kind, id, before: b, after: a });
+    items.push({
+      kind,
+      id,
+      before: b,
+      after: a,
+      ...(b ? { beforeIndex: beforeAt.get(id)! } : {}),
+      ...(a ? { afterIndex: afterAt.get(id)! } : {}),
+    });
   }
   return items;
 }
@@ -110,6 +135,9 @@ const sequenceOf = (c: SequenceHolder): SequenceEntity[] =>
 const challengeOf = (c: ChallengeHolder): ChallengeEntity[] =>
   c.challenge ? [{ id: CHALLENGE_ID, challenge: c.challenge }] : [];
 
+const stateMachinesOf = (c: StateMachinesHolder): StateMachinesEntity[] =>
+  c.stateMachines?.length ? [{ id: STATE_MACHINES_ID, stateMachines: c.stateMachines }] : [];
+
 /** Diff two circuit snapshots into one command's picked-item list. */
 export function diffCircuits(before: Circuit, after: Circuit, label: string): Command {
   return {
@@ -122,6 +150,7 @@ export function diffCircuits(before: Circuit, after: Circuit, label: string): Co
       ...diffKind('checks', hiddenChecksOf(before), hiddenChecksOf(after)),
       ...diffKind('sequence', sequenceOf(before), sequenceOf(after)),
       ...diffKind('challenge', challengeOf(before), challengeOf(after)),
+      ...diffKind('stateMachines', stateMachinesOf(before), stateMachinesOf(after)),
     ],
   };
 }
@@ -129,11 +158,53 @@ export function diffCircuits(before: Circuit, after: Circuit, label: string): Co
 export class History {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
+  /** The redo steps the newest commit dropped, until a cancel of that commit gives them back. */
+  private droppedRedo: Command[] = [];
 
   commit(cmd: Command): void {
     if (cmd.items.length === 0) return; // no-op actions push nothing
     this.undoStack.push(cmd);
+    this.dropRedo();
+  }
+
+  private dropRedo(): void {
+    this.droppedRedo = this.redoStack;
     this.redoStack = [];
+  }
+
+  /** Folds `cmd` into `run` when `run` is still the newest step, so a run of
+   *  arrow nudges undoes as one; otherwise commits it as a step of its own.
+   *  Returns the step now holding the change, or null when nothing is held
+   *  (a no-op, or a run that came back to where it started). */
+  commitOnto(cmd: Command, run: Command | null): Command | null {
+    const top = this.newest;
+    if (!run || top !== run) {
+      this.commit(cmd);
+      return cmd.items.length > 0 ? cmd : null;
+    }
+    const key = (item: PickedItem) => `${item.kind}:${item.id}`;
+    const merged = new Map(top.items.map((item) => [key(item), { ...item }]));
+    for (const item of cmd.items) {
+      const held = merged.get(key(item));
+      if (held) held.after = item.after;
+      else merged.set(key(item), { ...item });
+    }
+    top.items = [...merged.values()].filter(
+      (item) => JSON.stringify(item.before) !== JSON.stringify(item.after),
+    );
+    this.dropRedo();
+    if (top.items.length > 0) return top;
+    this.undoStack.pop();
+    return null;
+  }
+
+  get newest(): Command | undefined {
+    return this.undoStack[this.undoStack.length - 1];
+  }
+
+  /** Undo and redo depths, for the bug report trail. */
+  get depths(): string {
+    return `${this.undoStack.length}/${this.redoStack.length}`;
   }
 
   get canUndo(): boolean {
@@ -147,7 +218,8 @@ export class History {
   undo(apply: ApplyFn): Command | null {
     const cmd = this.undoStack.pop();
     if (!cmd) return null;
-    for (const item of [...cmd.items].reverse()) apply(item.kind, item.id, item.before);
+    for (const item of [...cmd.items].reverse())
+      apply(item.kind, item.id, item.before, item.beforeIndex);
     this.redoStack.push(cmd);
     return cmd;
   }
@@ -155,18 +227,22 @@ export class History {
   redo(apply: ApplyFn): Command | null {
     const cmd = this.redoStack.pop();
     if (!cmd) return null;
-    for (const item of cmd.items) apply(item.kind, item.id, item.after);
+    for (const item of cmd.items) apply(item.kind, item.id, item.after, item.afterIndex);
     this.undoStack.push(cmd);
     return cmd;
   }
 
-  discardRedo(): void {
-    this.redoStack = [];
+  /** After undoing a cancelled edit: that edit is not redoable, and the redo steps its commit
+   *  dropped come back, so cancelling a dialog costs no history. */
+  restoreRedoAfterCancel(): void {
+    this.redoStack = this.droppedRedo;
+    this.droppedRedo = [];
   }
 
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+    this.droppedRedo = [];
   }
 }
 
@@ -176,6 +252,7 @@ export function applyToCircuit(
   kind: EntityKind,
   id: string,
   value: Entity | null,
+  at?: number,
 ): void {
   if (kind === 'checks') {
     const keys = (value as HiddenChecksEntity | null)?.keys;
@@ -188,6 +265,12 @@ export function applyToCircuit(
   }
   if (kind === 'challenge') {
     (circuit as ChallengeHolder).challenge = (value as ChallengeEntity | null)?.challenge;
+    return;
+  }
+  if (kind === 'stateMachines') {
+    (circuit as StateMachinesHolder).stateMachines = (
+      value as StateMachinesEntity | null
+    )?.stateMachines;
     return;
   }
   const key: keyof Circuit =
@@ -205,9 +288,12 @@ export function applyToCircuit(
   const idx = list.findIndex((e) => e.id === id);
   if (value === null) {
     if (idx >= 0) list.splice(idx, 1);
+    // Undoing the first group must give back a board without the key, as it was saved.
+    if (key === 'groups' && list.length === 0)
+      (circuit as { groups?: Group[] | undefined }).groups = undefined;
   } else if (idx >= 0) {
     list[idx] = value;
   } else {
-    list.push(value);
+    list.splice(Math.min(at ?? list.length, list.length), 0, value);
   }
 }

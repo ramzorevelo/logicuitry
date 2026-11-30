@@ -43,4 +43,25 @@ describe('file lessons', () => {
     db.set('lesson-files', [{ ...stored!, lesson: { format: 'lcir.lesson' } }, stored]);
     expect(await loadFileLessons()).toHaveLength(1);
   });
+
+  it('splits a copy kept from a v5 lesson into answer steps', async () => {
+    const v5 = {
+      ...lesson('old'),
+      formatVersion: 5,
+      steps: [{ kind: 'predict', prose: 'Q', actions: [], answer: 'A' }],
+    };
+    db.set('lesson-files', [{ lesson: v5, file: { name: 'old.lcirl' }, savedAt: 0 }]);
+    const [loaded] = await loadFileLessons();
+    expect(loaded!.lesson.steps).toEqual([
+      { kind: 'predict', prose: 'Q', actions: [] },
+      { kind: 'answer', prose: 'A', actions: [] },
+    ]);
+  });
+
+  it('gives a stored predict with no answer an empty one', async () => {
+    const unpaired = { ...lesson('x'), steps: [{ kind: 'predict', prose: 'Q', actions: [] }] };
+    db.set('lesson-files', [{ lesson: unpaired, file: { name: 'x.lcirl' }, savedAt: 0 }]);
+    const [loaded] = await loadFileLessons();
+    expect(loaded!.lesson.steps.map((s) => s.kind)).toEqual(['predict', 'answer']);
+  });
 });

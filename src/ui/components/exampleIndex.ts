@@ -71,6 +71,45 @@ export function sectionize(
   return sections;
 }
 
+/** The section the strongest title matches lead with while a filter is typed. */
+export const BEST_MATCH_SECTION = 'Best match';
+/** Enough to hold every title a short query names, few enough to keep the categories in view. */
+const BEST_MATCH_MAX = 5;
+
+/** How well a title alone answers the terms, lower is better: 0 the whole title, 1 its start,
+ *  2 every term starts a word, 3 every term inside it. Null when the title lacks a term, so a
+ *  description-only match never outranks a title. */
+export function titleRank(name: string, terms: readonly string[]): number | null {
+  const title = name.toLowerCase();
+  if (terms.length === 0 || !terms.every((t) => title.includes(t))) return null;
+  const phrase = terms.join(' ');
+  if (title === phrase) return 0;
+  if (title.startsWith(phrase)) return 1;
+  const words = title.split(/[^a-z0-9]+/).filter(Boolean);
+  return terms.every((t) => words.some((w) => w.startsWith(t))) ? 2 : 3;
+}
+
+/** Puts the best title matches in a section of their own ahead of the categories, each entry
+ *  listed once: "clock module" lists Clock module before Counter module, which only has
+ *  "clock" in its description. Without terms, or with no title match, `sections` as given. */
+export function withBestMatch(
+  sections: readonly ExampleSection[],
+  terms: readonly string[],
+): ExampleSection[] {
+  const ranked = sections
+    .flatMap((s) => s.entries)
+    .map((entry, order) => ({ entry, order, rank: titleRank(entry.name, terms) }))
+    .filter((r): r is { entry: ExampleEntry; order: number; rank: number } => r.rank !== null)
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, BEST_MATCH_MAX);
+  if (ranked.length === 0) return [...sections];
+  const best = new Set(ranked.map((r) => r.entry.key));
+  return [
+    { name: BEST_MATCH_SECTION, entries: ranked.map((r) => r.entry) },
+    ...sections.map((s) => ({ ...s, entries: s.entries.filter((e) => !best.has(e.key)) })),
+  ];
+}
+
 export interface TextSegment {
   text: string;
   hit: boolean;

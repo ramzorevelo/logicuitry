@@ -32,7 +32,10 @@
     },
     "groups": {
       "type": "array",
-      "items": { "$ref": "common.schema.json#/$defs/group" }
+      "items": {
+        "$ref": "common.schema.json#/$defs/group",
+        "not": { "required": ["fsm"] }
+      }
     },
     "hiddenChecks": {
       "type": "array",

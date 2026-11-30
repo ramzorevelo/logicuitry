@@ -1,0 +1,265 @@
+.states-workbench {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.states-tab__type {
+  margin-left: var(--space-unit);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.states-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.states-palette {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-unit);
+  width: 64px;
+  padding: var(--space-unit);
+  background: var(--surface);
+  border-right: var(--stroke-min) solid var(--line);
+}
+
+.states-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: calc(var(--space-unit) * 0.75) 2px;
+  border: var(--stroke-min) solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-secondary);
+  cursor: pointer;
+}
+
+.states-tool svg {
+  width: 26px;
+  height: 26px;
+}
+
+.states-tool[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-fill);
+  color: var(--accent);
+}
+
+.states-tool__key {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.states-center {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Both axes at 0, as the circuit canvas wrap: the canvas inside sizes to it, never the reverse. */
+.states-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Fixed share, not content height: switching dock tabs must never resize the diagram. */
+.states-workbench:not(.states-workbench--compact) .states-dock {
+  flex: none;
+  height: 36%;
+  min-height: 10rem;
+}
+
+/* Fixed width: a wider selection must not narrow the canvas under the cursor. */
+.states-body > .states-inspector {
+  flex: none;
+  width: 20rem;
+  border-left: var(--stroke-min) solid var(--line);
+}
+
+.states-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 4);
+  text-align: center;
+  color: var(--ink);
+}
+
+.states-empty h2 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.states-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.states-empty__choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-unit);
+}
+
+.states-empty__notice {
+  margin: 0 auto calc(var(--space-unit) * 3);
+  color: var(--warn);
+  font-size: var(--text-secondary);
+}
+
+/* Phone: the rail floats over the canvas, the inspector is the dock's Selected tab, and the
+   dock gives way before the diagram drops under 30dvh. */
+.states-workbench--compact .states-body {
+  flex-direction: column;
+}
+
+.states-workbench--compact .states-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 30dvh;
+}
+
+.states-workbench--compact .states-palette {
+  position: absolute;
+  top: var(--space-unit);
+  left: var(--space-unit);
+  z-index: 3;
+  flex-direction: row;
+  width: auto;
+  padding: calc(var(--space-unit) * 0.5);
+  border: var(--stroke-min) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.states-workbench--compact .states-tool {
+  flex-direction: row;
+  min-width: 44px;
+  min-height: var(--touch-h);
+  justify-content: center;
+  padding: 0 calc(var(--space-unit) * 0.75);
+}
+
+.states-workbench--compact .states-tool svg {
+  width: 20px;
+  height: 20px;
+}
+
+.states-workbench--compact .states-center > :not(.states-canvas-wrap) {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 70dvh;
+  overflow: auto;
+}
+
+/* A fixed share here too: a tap that switches to Selected must not move the tab row under the
+   finger, or a double-tap's second tap lands on a dock tab and closes the box it opened. */
+.states-workbench--compact .states-center > .states-dock {
+  flex: 0 1 40%;
+}
+
+.states-tabs__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+  margin-left: auto;
+  padding-left: var(--space-unit);
+  flex: none;
+}
+
+.states-link-chip {
+  padding: calc(var(--space-unit) / 2) var(--space-unit);
+  border: var(--stroke-min) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font: var(--text-secondary) var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.states-link-chip--stale {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.states-gen {
+  max-width: 32rem;
+}
+
+.states-gen__group {
+  margin: 0 0 var(--space-unit);
+  padding: 0;
+  border: none;
+}
+
+.states-gen__group legend {
+  margin-bottom: calc(var(--space-unit) / 2);
+  font-weight: 600;
+}
+
+/* `+` after the machine tabs and its menu of new machines. */
+.states-newtab {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.states-newtab__btn {
+  font: inherit;
+  font-size: 1.2em;
+  line-height: 1;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0 calc(var(--space-unit) * 1.5);
+  min-height: 100%;
+  cursor: pointer;
+}
+
+.states-newtab__menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.states-newtab__menu button {
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: none;
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
+  cursor: pointer;
+}
+
+.states-newtab__menu button:hover,
+.states-newtab__menu button:focus-visible {
+  background: var(--accent-fill);
+}
+
+.states-workbench--compact .states-newtab__btn,
+.states-workbench--compact .states-newtab__menu button {
+  min-height: var(--touch-h);
+  min-width: var(--touch-h);
+}

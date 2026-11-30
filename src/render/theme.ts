@@ -6,6 +6,7 @@ import type { BusValue } from '../core/value/busValue';
 import { widthMask } from '../core/value/busValue';
 import type { LodLevel } from './lod';
 import { PALETTE_SLOTS } from '../core/model/types';
+import type { JumperColor } from '../core/breadboard/types';
 
 /** 'M' = a width>1 net whose lanes disagree (see busSignalState). */
 export type SignalState = '0' | '1' | 'X' | 'Z' | 'M';
@@ -71,6 +72,68 @@ export function isLedShape(v: unknown): v is LedShape {
   return typeof v === 'string' && (LED_SHAPES as readonly string[]).includes(v);
 }
 
+export const RESISTOR_BAND_COLORS = [
+  'black',
+  'brown',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'violet',
+  'grey',
+  'white',
+  'gold',
+  'silver',
+] as const;
+export type BandColor = (typeof RESISTOR_BAND_COLORS)[number];
+
+/** Bands whose colour is a wire sheath token. */
+const WIRE_BAND: Readonly<Record<string, true>> = {
+  black: true,
+  red: true,
+  orange: true,
+  yellow: true,
+  green: true,
+  blue: true,
+  white: true,
+};
+
+const JUMPER_COLORS: readonly JumperColor[] = [
+  'red',
+  'black',
+  'blue',
+  'green',
+  'yellow',
+  'orange',
+  'white',
+];
+
+/** Breadboard view colours (--bb-*): physical, so they hold across themes except
+ *  where a dark ground needs the board and its outlines lifted. */
+export interface BreadboardColors {
+  body: string;
+  edge: string;
+  hole: string;
+  channel: string;
+  pos: string;
+  neg: string;
+  print: string;
+  jumperEdge: string;
+  lead: string;
+  chipBody: string;
+  chipRim: string;
+  chipPrint: string;
+  knob: string;
+  ratsnest: string;
+  invalid: string;
+  glowAlpha: number;
+  resistor: string;
+  resistorEdge: string;
+  wires: Record<JumperColor, string>;
+  bands: Record<BandColor, string>;
+}
+
 export interface Theme {
   name: ThemeName;
   appearance: 'light' | 'dark';
@@ -110,6 +173,7 @@ export interface Theme {
   fonts: { ui: string; mono: string; display: string };
   strokes: { min: number; wire: number; bus: number; cornerRadius: number };
   glyph: GlyphDials;
+  bb: BreadboardColors;
   wave: WaveDials;
   /** Decoration budget for the frame being drawn; silhouette and state colour
    *  ignore it. renderBoard lowers it per frame, readTheme never does. */
@@ -233,6 +297,36 @@ export function readTheme(root: HTMLElement = document.documentElement): Theme {
         ['circle', 'diamond', 'square', 'star'] as const,
         'circle',
       ),
+    },
+    bb: {
+      body: token('--bb-body'),
+      edge: token('--bb-edge'),
+      hole: token('--bb-hole'),
+      channel: token('--bb-channel'),
+      pos: token('--bb-pos'),
+      neg: token('--bb-neg'),
+      print: token('--bb-print'),
+      jumperEdge: token('--bb-jumper-edge'),
+      lead: token('--bb-lead'),
+      chipBody: token('--bb-chip-body'),
+      chipRim: token('--bb-chip-rim'),
+      chipPrint: token('--bb-chip-print'),
+      knob: token('--bb-knob'),
+      ratsnest: token('--bb-ratsnest'),
+      invalid: token('--bb-invalid'),
+      glowAlpha: Number.parseFloat(token('--bb-glow-alpha')) || 0.6,
+      resistor: token('--bb-resistor'),
+      resistorEdge: token('--bb-resistor-edge'),
+      wires: Object.fromEntries(JUMPER_COLORS.map((c) => [c, token(`--bb-wire-${c}`)])) as Record<
+        JumperColor,
+        string
+      >,
+      bands: Object.fromEntries(
+        RESISTOR_BAND_COLORS.map((c) => [
+          c,
+          c in WIRE_BAND ? token(`--bb-wire-${c}`) : token(`--bb-band-${c}`),
+        ]),
+      ) as Record<BandColor, string>,
     },
     wave: {
       surface: token('--wave-surface'),

@@ -3,27 +3,31 @@ import type {
   LessonAction,
   LessonDockTab,
   LessonStep,
+  NarrationPlacement,
   SequenceRow,
   TimingMode,
 } from '../model/types';
 import type { LessonWarning } from './warnings';
-import { canHoldBack } from './plan';
 import {
   annotationIds,
-  deletedAt,
-  insertedAt,
-  movedTo,
+  deletedRange,
+  insertedRange,
   nextAnnotationId,
+  permuted,
   remapUntils,
+  withUntil,
 } from './annotations';
+import { canInsertAt, emptyAnswer, unitRange } from './pairs';
+import { isOutcomeAction } from './plan';
 
 // Every edit returns a new lesson and never mutates its input, so a snapshot is an undo entry.
 
+/** An answer step comes with its predict step, never on its own. */
 export type EditableKind = 'narrate' | 'predict';
 
 export function newStep(kind: EditableKind): LessonStep {
   return kind === 'predict'
-    ? { kind, prose: '', actions: [], choices: [], answer: '' }
+    ? { kind, prose: '', actions: [], choices: [] }
     : { kind, prose: '', actions: [] };
 }
 
@@ -47,7 +51,7 @@ export function newLesson(boardId: string, takenIds: ReadonlySet<string>): Lesso
   const title = 'Untitled lesson';
   return {
     format: 'lcir.lesson',
-    formatVersion: 5,
+    formatVersion: 6,
     id: uniqueId(slugify(title), takenIds),
     title,
     workbench: 'circuit',
@@ -67,112 +71,165 @@ export function updateStep(lesson: Lesson, i: number, fn: (s: LessonStep) => Les
   );
 }
 
-/** Annotation `until`s keep pointing at the same steps; the inserted step's own are left as given. */
-export function insertStep(lesson: Lesson, at: number, step: LessonStep): Lesson {
+/**
+ * Puts `unit` in at `at` as one block; refused (lesson unchanged) between a
+ * predict and its answer. Existing `until`s keep pointing at the same steps;
+ * the unit's own are left as given.
+ */
+function insertUnit(lesson: Lesson, at: number, unit: readonly LessonStep[]): Lesson {
   const where = Math.max(0, Math.min(at, lesson.steps.length));
-  const steps = remapUntils(lesson.steps, insertedAt(where));
-  steps.splice(where, 0, step);
+  if (!canInsertAt(lesson.steps, where)) return lesson;
+  const steps = remapUntils(lesson.steps, insertedRange(where, unit.length));
+  steps.splice(where, 0, ...unit);
   return withSteps(lesson, steps);
 }
 
-/** Null when it is the last step: a lesson keeps at least one. */
+/** A predict comes with an empty answer; a lone answer is refused. */
+export function insertStep(lesson: Lesson, at: number, step: LessonStep): Lesson {
+  if (step.kind === 'answer') return lesson;
+  return insertUnit(lesson, at, step.kind === 'predict' ? [step, emptyAnswer()] : [step]);
+}
+
+/** Removes the step's unit, a predict with its answer; null when nothing would be left. */
 export function deleteStep(lesson: Lesson, i: number): Lesson | null {
-  if (lesson.steps.length <= 1 || !lesson.steps[i]) return null;
+  if (!lesson.steps[i]) return null;
+  const [start, end] = unitRange(lesson.steps, i);
+  if (lesson.steps.length - (end - start) < 1) return null;
   return withSteps(
     lesson,
-    remapUntils(lesson.steps, deletedAt(i)).filter((_, k) => k !== i),
+    remapUntils(lesson.steps, deletedRange(start, end - start)).filter(
+      (_, k) => k < start || k >= end,
+    ),
   );
 }
 
 /**
- * The copy gets fresh annotation ids and keeps only the annotations that
- * ended on the original: the others already show on the copy's step.
+ * Copies the step's unit right after it. The copies get fresh annotation ids
+ * and keep only the annotations that ended inside the original unit, shifted
+ * with it: the others already show on the copies.
  */
 export function duplicateStep(lesson: Lesson, i: number): Lesson {
-  const step = lesson.steps[i];
-  if (!step) return lesson;
-  const copy = structuredClone(step);
-  if (copy.annots) {
-    const taken = annotationIds(lesson);
+  if (!lesson.steps[i]) return lesson;
+  const [start, end] = unitRange(lesson.steps, i);
+  const len = end - start;
+  const taken = annotationIds(lesson);
+  const copies = lesson.steps.slice(start, end).map((step, j) => {
+    const copy = structuredClone(step);
+    if (!copy.annots) return copy;
+    const own = start + j;
     copy.annots = copy.annots
-      .filter((a) => a.until === undefined || a.until <= i)
-      .map((a) => {
-        const fresh = { ...a, id: nextAnnotationId(taken) };
-        delete fresh.until;
-        return fresh;
-      });
+      .filter((a) => (a.until ?? own) < end)
+      .map((a) =>
+        withUntil({ ...a, id: nextAnnotationId(taken) }, own + len, (a.until ?? own) + len),
+      );
     if (copy.annots.length === 0) delete copy.annots;
-  }
-  return insertStep(lesson, i + 1, copy);
-}
-
-/** `to` is the index the step ends up at. */
-export function moveStep(lesson: Lesson, from: number, to: number): Lesson {
-  const n = lesson.steps.length;
-  if (from === to || from < 0 || from >= n || to < 0 || to >= n) return lesson;
-  const steps = remapUntils(lesson.steps, movedTo(from, to));
-  const [moved] = steps.splice(from, 1);
-  steps.splice(to, 0, moved!);
-  return withSteps(lesson, steps);
+    return copy;
+  });
+  return insertUnit(lesson, end, copies);
 }
 
 /**
- * Narrate has no reveal, so its held-back rows and pulses fire on open and its
- * choices, answer and revealFreely go. `heldRows` counts the actions that moved, for the notice.
+ * Moves the unit holding step `from` so its first step ends up at `to`. A target between a
+ * predict and its answer snaps past that pair, in the direction of the move.
  */
-export function setStepKind(
-  step: LessonStep,
-  kind: EditableKind,
-): { step: LessonStep; heldRows: number } {
-  if (step.kind === kind) return { step, heldRows: 0 };
-  if (kind === 'predict')
-    return {
-      step: { ...step, kind, choices: step.choices ?? [], answer: step.answer ?? '' },
-      heldRows: 0,
-    };
-  let heldRows = 0;
-  const actions = step.actions.map((a): LessonAction => {
-    if (!canHoldBack(a) || a.when !== 'reveal') return a;
-    heldRows++;
-    return { ...a, when: 'open' };
-  });
-  const { choices: _c, answer: _a, revealFreely: _f, ...rest } = step;
-  void _c;
-  void _a;
-  void _f;
-  return { step: { ...rest, kind, actions }, heldRows };
+export function moveStep(lesson: Lesson, from: number, to: number): Lesson {
+  const n = lesson.steps.length;
+  if (from === to || from < 0 || from >= n || to < 0 || to >= n) return lesson;
+  const [start, end] = unitRange(lesson.steps, from);
+  const order = lesson.steps.map((_, k) => k);
+  const unit = order.splice(start, end - start);
+  const rest = order.map((k) => lesson.steps[k]!);
+  let at = Math.min(to, rest.length);
+  if (!canInsertAt(rest, at)) at += to > start ? 1 : -1;
+  if (at === start) return lesson;
+  order.splice(at, 0, ...unit);
+  const steps = remapUntils(lesson.steps, permuted(order));
+  return withSteps(
+    lesson,
+    order.map((k) => steps[k]!),
+  );
+}
+
+function withoutPredictFields(step: LessonStep): LessonStep {
+  const rest = { ...step };
+  delete rest.choices;
+  delete rest.revealFreely;
+  return rest;
+}
+
+/**
+ * Narrate or widget to predict gains an empty answer after it; predict to
+ * narrate turns its answer into a narrate step, prose and actions kept, and
+ * drops its choices and revealFreely. An answer's kind is never set.
+ */
+export function setStepKind(lesson: Lesson, k: number, kind: EditableKind): Lesson {
+  const step = lesson.steps[k];
+  if (!step || step.kind === kind || step.kind === 'answer') return lesson;
+  if (kind === 'predict') {
+    const steps = remapUntils(lesson.steps, insertedRange(k + 1, 1));
+    steps.splice(k, 1, { ...steps[k]!, kind, choices: step.choices ?? [] }, emptyAnswer());
+    return withSteps(lesson, steps);
+  }
+  const hasAnswer = lesson.steps[k + 1]?.kind === 'answer';
+  return withSteps(
+    lesson,
+    lesson.steps.map((s, i): LessonStep => {
+      if (i === k) return { ...withoutPredictFields(s), kind };
+      if (i === k + 1 && hasAnswer) return { ...s, kind: 'narrate' };
+      return s;
+    }),
+  );
+}
+
+/**
+ * The fix for a question that shows its own outcome: those actions open the answer, in order,
+ * with the rows and Set inputs left pending for a Gate steps, so the question stays settled.
+ */
+export function moveOutcomeActionsToAnswer(lesson: Lesson, k: number): Lesson {
+  const predict = lesson.steps[k];
+  const answer = lesson.steps[k + 1];
+  if (predict?.kind !== 'predict' || answer?.kind !== 'answer') return lesson;
+  const lastGate = predict.actions.map((a) => a.kind).lastIndexOf('gate');
+  const moves = (a: LessonAction, i: number): boolean =>
+    isOutcomeAction(a) || (i < lastGate && (a.kind === 'row' || a.kind === 'inputs'));
+  const moved = predict.actions.filter(moves);
+  if (moved.length === 0) return lesson;
+  const kept = predict.actions.filter((a, i) => !moves(a, i));
+  return withSteps(
+    lesson,
+    lesson.steps.map((s, i) => {
+      if (i === k) return { ...s, actions: kept };
+      if (i === k + 1) return { ...s, actions: [...moved, ...s.actions] };
+      return s;
+    }),
+  );
 }
 
 /** The row's values ride along so a later edit of that row is caught. */
-export function rowAction(
-  index: number,
-  rows: readonly SequenceRow[],
-  when: 'open' | 'reveal',
-): LessonAction {
+export function rowAction(index: number, rows: readonly SequenceRow[]): LessonAction {
   const row = rows[index];
-  return { kind: 'row', index, ...(row ? { set: [...row.set] } : {}), when };
+  return { kind: 'row', index, ...(row ? { set: [...row.set] } : {}) };
 }
 
 export type NewActionKind = LessonAction['kind'];
 
 /**
  * A fresh action of `kind`: a row is the one after the last row applied before
- * it (clamped to the sequence), held back on a predict step.
+ * it (clamped to the sequence); inputs start empty, for the author to pick.
  */
 export function defaultAction(
   kind: NewActionKind,
-  step: LessonStep,
   rows: readonly SequenceRow[],
   lastRow: number,
   clockIds: readonly string[] = [],
 ): LessonAction {
   switch (kind) {
     case 'row':
-      return rowAction(
-        Math.max(0, Math.min(rows.length - 1, lastRow + 1)),
-        rows,
-        step.kind === 'predict' ? 'reveal' : 'open',
-      );
+      return rowAction(Math.max(0, Math.min(rows.length - 1, lastRow + 1)), rows);
+    case 'inputs':
+      return { kind, set: {} };
+    case 'gate':
+      return { kind, n: 1 };
     case 'power':
       return { kind, on: true };
     case 'timing':
@@ -182,7 +239,7 @@ export function defaultAction(
     case 'tab':
       return { kind, tab: 'waveform' satisfies LessonDockTab };
     case 'pulse':
-      return { kind, clock: clockIds[0] ?? '', when: step.kind === 'predict' ? 'reveal' : 'open' };
+      return { kind, clock: clockIds[0] ?? '' };
   }
 }
 
@@ -201,6 +258,32 @@ export function moveAction(step: LessonStep, from: number, to: number): LessonSt
   const [moved] = actions.splice(from, 1);
   actions.splice(to, 0, moved!);
   return { ...step, actions };
+}
+
+/** An emptied field leaves the step, so clearing it is no change against a file without it. */
+export function withStepText(
+  step: LessonStep,
+  field: 'headline' | 'notes',
+  text: string,
+): LessonStep {
+  const rest = { ...step };
+  delete rest[field];
+  return text === '' ? rest : { ...rest, [field]: text };
+}
+
+/** Panel is where narration goes anyway, so it is stored as no placement at all. */
+export function withNarration(step: LessonStep, at: NarrationPlacement, part?: string): LessonStep {
+  const rest = { ...step };
+  delete rest.narr;
+  if (at === 'panel') return rest;
+  if (at === 'caption') return { ...rest, narr: { at } };
+  return { ...rest, narr: part ? { at, part } : { at } };
+}
+
+export function withRevealFreely(step: LessonStep, on: boolean): LessonStep {
+  const rest = { ...step };
+  delete rest.revealFreely;
+  return on && step.kind === 'predict' ? { ...rest, revealFreely: true } : rest;
 }
 
 export function removeAction(step: LessonStep, i: number): LessonStep {

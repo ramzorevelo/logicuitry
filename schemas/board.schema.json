@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "format": { "const": "lcir.board" },
-    "formatVersion": { "const": 16 },
+    "formatVersion": { "const": 17 },
     "id": { "type": "string", "minLength": 1 },
     "name": { "type": "string", "minLength": 1 },
     "components": {
@@ -113,6 +113,39 @@
       "description": "Copies of the user chips the board uses, resolved by id on load.",
       "type": "array",
       "items": { "$ref": "chip.schema.json" }
+    },
+    "stateMachines": {
+      "description": "Names for the codes a set of flip-flop outputs take; the circuit stays the source of truth.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "bits": {
+            "description": "Hierarchical Q net paths, MSB first.",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "code": { "type": "integer", "minimum": 0 }
+              },
+              "required": ["name", "code"],
+              "additionalProperties": false
+            }
+          },
+          "reset": { "type": "string" }
+        },
+        "required": ["id", "name", "bits", "states"],
+        "additionalProperties": false
+      }
     },
     "partChoices": {
       "type": "object",
